@@ -865,6 +865,7 @@ void handle_new_output(struct wl_listener *listener, void *data) {
 	for (i = 0; i <= config.tag_num; i++) {
 		m->pertag->nmasters[i] = config.default_nmaster;
 		m->pertag->mfacts[i] = config.default_mfact;
+		m->pertag->canvas_zoom[i] = 1.0;
 		m->pertag->ltidxs[i] = &layouts[0];
 	}
 

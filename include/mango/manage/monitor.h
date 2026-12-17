@@ -124,6 +124,9 @@ struct Pertag {
 	struct TagScrollerState *scroller_state[PERTAG_SLOTS];
 	struct TagTabState *tab_state[PERTAG_SLOTS];
 	struct TagRatioState *tag_ratio_state[PERTAG_SLOTS];
+	double canvas_x[PERTAG_SLOTS];
+	double canvas_y[PERTAG_SLOTS];
+	double canvas_zoom[PERTAG_SLOTS];
 };
 
 bool is_special_active(const Monitor *m);
