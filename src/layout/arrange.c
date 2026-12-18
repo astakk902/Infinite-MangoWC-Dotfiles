@@ -1,5 +1,6 @@
 #include "mango/layout/arrange.h"
 #include "mango/animation/tag.h"
+#include "mango/canvas/canvas.h"
 #include "mango/common/server.h"
 #include "mango/dispatch/bind.h"
 #include "mango/input/pointer.h"
@@ -1278,9 +1279,7 @@ void tag_gather_reset_slot(Monitor *m, uint32_t tag) {
 	m->pertag->no_hide[tag] = 0;
 	m->pertag->no_render_border[tag] = 0;
 	m->pertag->open_as_floating[tag] = 0;
-	m->pertag->canvas_x[tag] = 0.0;
-	m->pertag->canvas_y[tag] = 0.0;
-	m->pertag->canvas_zoom[tag] = 1.0;
+	canvas_camera_reset_slot(m, tag);
 	m->pertag->dwindle_root[tag] = NULL;
 	m->pertag->scroller_state[tag] = NULL;
 	m->pertag->tab_state[tag] = NULL;
@@ -1300,9 +1299,7 @@ void tag_gather_reset_slot(Monitor *m, uint32_t tag) {
 void tag_gather_move_pertag(Monitor *m, uint32_t dst, uint32_t src) {
 	m->pertag->nmasters[dst] = m->pertag->nmasters[src];
 	m->pertag->mfacts[dst] = m->pertag->mfacts[src];
-	m->pertag->canvas_x[dst] = m->pertag->canvas_x[src];
-	m->pertag->canvas_y[dst] = m->pertag->canvas_y[src];
-	m->pertag->canvas_zoom[dst] = m->pertag->canvas_zoom[src];
+	canvas_camera_copy_slot(m, dst, src);
 	m->pertag->no_hide[dst] = m->pertag->no_hide[src];
 	m->pertag->no_render_border[dst] = m->pertag->no_render_border[src];
 	m->pertag->open_as_floating[dst] = m->pertag->open_as_floating[src];

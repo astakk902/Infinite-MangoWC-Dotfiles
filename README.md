@@ -14,9 +14,19 @@
 
 ---
 
-https://github.com/user-attachments/assets/bb83004a-0563-4b48-ad89-6461a9b78b1f
+> ### This fork: Mango Infinite Canvas
+>
+> Adds a per-tag **infinite canvas** camera on top of Mango: pan the workspace
+> with the mouse, zoom in and out around the viewport center, and keep a
+> separate camera per tag. Everything else stays stock Mango.
+>
+> - Feature guide: [docs/infinite-canvas.md](docs/infinite-canvas.md)
+> - Build without Nix: `./build.sh --prefix /usr`
+> - Build with Nix: `nix build .#default`
 
-https://github.com/user-attachments/assets/0e480a7d-b0c3-459c-97d2-96aabd58667c
+---
+
+[![Infinite Canvas demo](assets/infinite-canva.jpg)](assets/infinite-canva.mp4)
 
 
 

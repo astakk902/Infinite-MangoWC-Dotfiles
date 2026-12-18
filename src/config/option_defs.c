@@ -161,6 +161,22 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 		config->tag_animation_direction = atoi(value);
 	} else if (strcmp(key, "zoom_initial_ratio") == 0) {
 		config->zoom_initial_ratio = atof(value);
+	} else if (strcmp(key, "canvas_mouse_pan") == 0) {
+		config->canvas_mouse_pan = atoi(value);
+	} else if (strcmp(key, "canvas_free_windows") == 0) {
+		config->canvas_free_windows = atoi(value);
+	} else if (strcmp(key, "canvas_scroll_zoom") == 0) {
+		config->canvas_scroll_zoom = atoi(value);
+	} else if (strcmp(key, "canvas_filter_nearest") == 0) {
+		config->canvas_filter_nearest = atoi(value);
+	} else if (strcmp(key, "canvas_zoom_step") == 0) {
+		config->canvas_zoom_step = atof(value);
+	} else if (strcmp(key, "canvas_zoom_min") == 0) {
+		config->canvas_zoom_min = atof(value);
+	} else if (strcmp(key, "canvas_zoom_max") == 0) {
+		config->canvas_zoom_max = atof(value);
+	} else if (strcmp(key, "canvas_pan_step") == 0) {
+		config->canvas_pan_step = atof(value);
 	} else if (strcmp(key, "zoom_end_ratio") == 0) {
 		config->zoom_end_ratio = atof(value);
 	} else if (strcmp(key, "fade_in_begin_opacity") == 0) {
@@ -2547,6 +2563,14 @@ void set_value_default() {
 	config.tag_animation_direction = HORIZONTAL;
 	config.zoom_initial_ratio = 0.4f;
 	config.zoom_end_ratio = 0.8f;
+	config.canvas_mouse_pan = 1;
+	config.canvas_free_windows = 1;
+	config.canvas_scroll_zoom = 1;
+	config.canvas_filter_nearest = 0;
+	config.canvas_zoom_step = 1.1;
+	config.canvas_zoom_min = 0.25;
+	config.canvas_zoom_max = 4.0;
+	config.canvas_pan_step = 120.0;
 	config.fadein_begin_opacity = 0.5f;
 	config.fadeout_begin_opacity = 0.5f;
 	config.animation_duration_move = 500;
@@ -2894,6 +2918,22 @@ void override_config(void) {
 	config.zoom_initial_ratio =
 		CLAMP_FLOAT(config.zoom_initial_ratio, 0.1f, 1.0f);
 	config.zoom_end_ratio = CLAMP_FLOAT(config.zoom_end_ratio, 0.1f, 1.0f);
+	config.canvas_mouse_pan = CLAMP_INT(config.canvas_mouse_pan, 0, 1);
+	config.canvas_free_windows = CLAMP_INT(config.canvas_free_windows, 0, 1);
+	config.canvas_scroll_zoom = CLAMP_INT(config.canvas_scroll_zoom, 0, 1);
+	config.canvas_filter_nearest =
+		CLAMP_INT(config.canvas_filter_nearest, 0, 1);
+	config.canvas_zoom_step =
+		CLAMP_FLOAT(config.canvas_zoom_step, 1.01, 2.0);
+	config.canvas_zoom_min = CLAMP_FLOAT(config.canvas_zoom_min, 0.05, 1.0);
+	config.canvas_zoom_max = CLAMP_FLOAT(config.canvas_zoom_max, 1.0, 16.0);
+	if (config.canvas_zoom_min > config.canvas_zoom_max) {
+		double swap = config.canvas_zoom_min;
+		config.canvas_zoom_min = config.canvas_zoom_max;
+		config.canvas_zoom_max = swap;
+	}
+	config.canvas_pan_step =
+		CLAMP_FLOAT(config.canvas_pan_step, 1.0, 10000.0);
 	config.fadein_begin_opacity =
 		CLAMP_FLOAT(config.fadein_begin_opacity, 0.0f, 1.0f);
 	config.fadeout_begin_opacity =

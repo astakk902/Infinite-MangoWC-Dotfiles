@@ -1,4 +1,6 @@
 #include "mango/manage/monitor.h"
+#include "mango/canvas/canvas.h"
+#include "mango/common/scene_node.h"
 #include "mango/animation/client.h"
 #include "mango/animation/common.h"
 #include "mango/animation/layer.h"
@@ -26,6 +28,7 @@
 #include "mango/manage/xwayland_primary.h"
 #include "mango/workspace_overview/workspace_overview.h"
 #include <fcntl.h>
+#include <math.h>
 #include <scenefx/render/fx_renderer/fx_renderer.h>
 #include <scenefx/types/wlr_scene.h>
 #include <unistd.h>
@@ -84,30 +87,6 @@ uint32_t get_monitor_active_tagset(const Monitor *m) {
 											  : 1);
 	}
 	return m->tagset[m->seltags];
-}
-
-void canvas_update_camera(Monitor *m) {
-    if (!m || !m->pertag || !m->canvas_layers)
-        return;
-
-    uint32_t tag = get_mon_curtag(m);
-    if (tag >= PERTAG_SLOTS)
-        return;
-
-    int32_t x = (int32_t)(-m->pertag->canvas_x[tag]);
-    int32_t y = (int32_t)(-m->pertag->canvas_y[tag]);
-
-    for (int layer = 0; layer < NUM_LAYERS; layer++) {
-        if (!m->canvas_layers[layer])
-            continue;
-
-        bool follows_camera = layer == LyrTile || layer == LyrFloat;
-
-        wlr_scene_node_set_position(
-            &m->canvas_layers[layer]->node,
-            follows_camera ? x : 0,
-            follows_camera ? y : 0);
-    }
 }
 
 Monitor *monitor_from_direction(enum wlr_direction dir) {
@@ -889,18 +868,10 @@ void handle_new_output(struct wl_listener *listener, void *data) {
 	for (i = 0; i <= config.tag_num; i++) {
 		m->pertag->nmasters[i] = config.default_nmaster;
 		m->pertag->mfacts[i] = config.default_mfact;
-		m->pertag->canvas_zoom[i] = 1.0;
 		m->pertag->ltidxs[i] = &layouts[0];
 	}
 
-	m->canvas_layers = calloc(NUM_LAYERS, sizeof(*m->canvas_layers));
-	if (!m->canvas_layers)
-		mango_error(true, WLR_ERROR, "Failed to allocate canvas layers");
-	for (int layer = 0; layer < NUM_LAYERS; layer++) {
-		m->canvas_layers[layer] = wlr_scene_tree_create(server.layers[layer]);
-		if (!m->canvas_layers[layer])
-			mango_error(true, WLR_ERROR, "Failed to create canvas layer");
-	}
+	canvas_monitor_init(m);
 
 	// Applies the tag rule.
 	parse_tagrule(m);
@@ -1021,13 +992,7 @@ void handle_output_destroy(struct wl_listener *listener, void *data) {
 	wlr_color_transform_unref(m->icc_transform);
 	m->icc_transform = NULL;
 	wlr_output_state_finish(&m->pending);
-	if (m->canvas_layers) {
-		for (int layer = 0; layer < NUM_LAYERS; layer++) {
-			if (m->canvas_layers[layer])
-				wlr_scene_node_destroy(&m->canvas_layers[layer]->node);
-		}
-		free(m->canvas_layers);
-	}
+	canvas_monitor_finish(m);
 	free(m->pertag);
 	free(m);
 }
@@ -1503,6 +1468,9 @@ void handle_output_frame(struct wl_listener *listener, void *data) {
 	 * commit. */
 	if (workspace_overview_is_active())
 		workspace_overview_prepare_output_frame(m);
+
+	/* Infinite Canvas: re-apply the camera after layout/animation updates. */
+	canvas_apply_frame(m);
 
 	mango_scene_output_commit(m->scene_output, &m->pending);
 

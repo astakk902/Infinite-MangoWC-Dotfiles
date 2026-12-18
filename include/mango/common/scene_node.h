@@ -47,4 +47,16 @@ void mango_scene_buffer_set_geometry(struct wlr_scene_buffer *buffer,
 									 int32_t height,
 									 enum wlr_scale_filter_mode filter_mode);
 
+/*
+ * Infinite Canvas: scale a scene subtree around (origin_x, origin_y) in
+ * absolute scene coordinates. The original geometry is remembered per node and
+ * re-application is idempotent; call it again after Mango changes geometry.
+ */
+void mango_scene_tree_apply_canvas_zoom(struct wlr_scene_tree *tree, double zoom,
+									   int32_t origin_x, int32_t origin_y);
+
+/* Undo the canvas transform on a subtree (e.g. when a client leaves the
+ * canvas layers) and forget the remembered geometry. */
+void mango_scene_node_restore_canvas(struct wlr_scene_node *node);
+
 #endif

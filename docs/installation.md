@@ -277,7 +277,7 @@ xbps-install mangowc
 
 ## Building from Source
 
-If your distribution isn't listed above, or you want the latest unreleased changes, you can build mangowm from source.
+If your distribution isn't listed above, or you want the latest unreleased changes, you can build mangowm from source. This fork (Mango Infinite Canvas) has no Nix-specific code: the Meson build works on any distribution, and the Nix flake is only one convenient way to get the dependencies.
 
 > **Info:** Ensure the following dependencies are installed before proceeding:
 >
@@ -294,10 +294,19 @@ If your distribution isn't listed above, or you want the latest unreleased chang
 > - `pcre2`
 > - `pango`
 > - `cjson`
-> - `xorg-xwayland`
-> - `libxcb`
+> - `xorg-xwayland` (optional, X11 apps)
+> - `libxcb` (optional, X11 apps)
 
-You will need to build `wlroots` and `scenefx` manually as well.
+Names of the development packages per distribution:
+
+| Distribution | Packages |
+| --- | --- |
+| Arch | `wayland wayland-protocols libinput libdrm libxkbcommon pixman libdisplay-info libliftoff hwdata seatd pcre2 pango cjson xorg-xwayland libxcb meson ninja` |
+| Fedora | `wayland-devel wayland-protocols-devel libinput-devel libdrm-devel libxkbcommon-devel pixman-devel libdisplay-info-devel libliftoff-devel hwdata seatd pcre2-devel pango-devel cjson-devel xorg-x11-server-Xwayland libxcb-devel meson ninja-build` |
+| Debian/Ubuntu | `libwayland-dev wayland-protocols libinput-dev libdrm-dev libxkbcommon-dev libpixman-1-dev libdisplay-info-dev libliftoff-dev hwdata seatd libpcre2-dev libpango1.0-dev libcjson-dev xwayland libxcb1-dev meson ninja-build` |
+| Void | `wayland wayland-protocols libinput libdrm libxkbcommon pixman libdisplay-info libliftoff hwdata seatd pcre2 pango cjson xorg-server-xwayland libxcb meson ninja` |
+
+You will need to build `wlroots` (0.20) and `scenefx` (0.5) manually as well, since most distributions do not package those exact versions yet.
 
 1. **Build wlroots**
    Clone and install the specific version required (check README for latest version).
@@ -320,10 +329,33 @@ You will need to build `wlroots` and `scenefx` manually as well.
    ```
 
 3. **Build mangowm**
-   Finally, compile the compositor itself.
+   Finally, compile the compositor itself. The helper script checks every dependency with pkg-config and explains what is missing:
+
    ```bash
-   git clone https://github.com/mangowm/mango.git
-   cd mango
+   git clone https://github.com/qprisma/mango-infinite-compositor.git
+   cd mango-infinite-compositor
+   ./build.sh --prefix /usr          # build
+   ./build.sh --prefix /usr --install  # install (may need sudo)
+   ```
+
+   Or use Meson directly:
+
+   ```bash
    meson setup build -Dprefix=/usr
+   ninja -C build
    sudo ninja -C build install
    ```
+
+   Runtime resources are installed under the prefix: the default config
+   (`assets/config.conf`, `assets/config.toml`), the session desktop file and
+   the portal configuration. Copy them to `~/.config/mango/` and edit as needed.
+
+4. **Nix (optional)**
+   On NixOS or with the Nix package manager you can skip the manual steps:
+
+   ```bash
+   nix build .#default
+   ./result/bin/mango
+   ```
+
+   The NixOS/Home Manager modules from `nix/` remain available, but are fully optional.

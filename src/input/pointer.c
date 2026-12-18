@@ -1,5 +1,7 @@
 #include "mango/input/pointer.h"
+#include <math.h>
 #include "mango/animation/client.h"
+#include "mango/canvas/canvas.h"
 #include "mango/common/input-event-codes.h"
 #include "mango/common/log.h"
 #include "mango/common/server.h"
@@ -507,6 +509,24 @@ handle_cursor_axis(struct wl_listener *listener, void *data) {
 
 	is_trackpad = pointer_is_trackpad(event->pointer);
 	mods = keyboard_hard_modifiers();
+
+	/* Infinite Canvas: CTRL + scroll zooms the tag under the pointer. */
+	if (config.canvas_scroll_zoom && !server.session_locked &&
+		CLEANMASK(mods) == WLR_MODIFIER_CTRL &&
+		event->orientation == WL_POINTER_AXIS_VERTICAL_SCROLL) {
+		Monitor *mon =
+			monitor_at_point(server.cursor->x, server.cursor->y);
+		if (mon) {
+			double steps =
+				event->delta_discrete != 0
+					? -(double)event->delta_discrete / 120.0
+					: -(double)event->delta / 60.0;
+			steps = MANGO_MAX(-3.0, MANGO_MIN(3.0, steps));
+			canvas_zoom_by(mon, pow(config.canvas_zoom_step, steps));
+			return;
+		}
+	}
+
 	if (CLEANMASK(mods) == 0 && workspace_overview_handle_axis(event)) {
 		return;
 	}
@@ -963,8 +983,7 @@ static uint32_t tiled_shared_edges(Client *c, uint32_t cand) {
 }
 
 static uint32_t client_resize_edge_at(Client *c, struct wlr_surface *surface,
-									  double x, double y) {
-	if (!c || !c->scene || !c->scene->node.enabled)
+									  double x, double y) {	if (!c || !c->scene || !c->scene->node.enabled)
 		return 0;
 	if (client_is_unmanaged(c) || ISFULLSCREEN(c))
 		return 0;
@@ -1012,6 +1031,13 @@ static const char *resize_cursor_name(uint32_t edge, bool floating) {
 													 : "row-resize";
 }
 
+/* Client geometry lives in canvas coordinates; pointer events are in screen
+ * coordinates. Convert before comparing the two. */
+static void pointer_to_client_coords(Client *c, double *x, double *y) {
+	if (c && c->mon && canvas_client_is_on_canvas(c))
+		canvas_screen_to_canvas(c->mon, *x, *y, x, y);
+}
+
 static void pointer_update_resize_cursor(Client *c,
 										 struct wlr_surface *surface) {
 	if (server.cursor_mode != CurNormal)
@@ -1021,9 +1047,11 @@ static void pointer_update_resize_cursor(Client *c,
 
 	uint32_t edge = 0;
 	if (config.enable_border_resize && !server.cursor_hidden &&
-		!server.seat->drag && c)
-		edge = client_resize_edge_at(c, surface, server.cursor->x,
-									 server.cursor->y);
+		!server.seat->drag && c) {
+		double px = server.cursor->x, py = server.cursor->y;
+		pointer_to_client_coords(c, &px, &py);
+		edge = client_resize_edge_at(c, surface, px, py);
+	}
 
 	bool floating = edge != 0 && c->isfloating;
 	bool changed = edge != server.hover_resize_edge ||
@@ -1109,9 +1137,17 @@ bool pointer_begin_move_resize(Client *gc, uint32_t mode, double x, double y,
 	server.grab_button = 0;
 	server.grab_is_border_resize = edge != 0;
 
+	/* The client geometry lives in canvas coordinates. Convert the pointer
+	 * so dragging and resizing track it 1:1 while the camera is zoomed. */
+	Monitor *canvas_mon = gc->mon;
+	bool on_canvas = canvas_mon && canvas_client_is_on_canvas(gc);
+	double canvas_x = x, canvas_y = y;
+	if (on_canvas)
+		canvas_screen_to_canvas(canvas_mon, x, y, &canvas_x, &canvas_y);
+
 	switch (server.cursor_mode = mode) {
 	case CurMove:
-		client_drag_begin(gc, x, y);
+		client_drag_begin(gc, canvas_x, canvas_y);
 		wlr_cursor_set_xcursor(server.cursor, server.cursor_manager, "grab");
 		break;
 	case CurResize:
@@ -1120,22 +1156,25 @@ bool pointer_begin_move_resize(Client *gc, uint32_t mode, double x, double y,
 			if (resize_edge == 0) {
 				int32_t corner = config.drag_corner;
 				if (corner == 4)
-					corner =
-						(x - gc->geom.x < gc->geom.x + gc->geom.width - x ? 0
-																		  : 1) +
-						(y - gc->geom.y < gc->geom.y + gc->geom.height - y ? 0
-																		   : 2);
+					corner = (canvas_x - gc->geom.x <
+							  gc->geom.x + gc->geom.width - canvas_x
+								  ? 0
+								  : 1) +
+							 (canvas_y - gc->geom.y <
+							  gc->geom.y + gc->geom.height - canvas_y
+								  ? 0
+								  : 2);
 				resize_edge = (corner & 1) ? WLR_EDGE_RIGHT : WLR_EDGE_LEFT;
 				resize_edge |= (corner & 2) ? WLR_EDGE_BOTTOM : WLR_EDGE_TOP;
 			}
 			server.resize_edge = resize_edge;
 
-			int32_t grab_x = (int32_t)round(x);
-			int32_t grab_y = (int32_t)round(y);
+			int32_t grab_x = (int32_t)round(canvas_x);
+			int32_t grab_y = (int32_t)round(canvas_y);
 			/* A border grab already sits on the grabbed edge; only the
 			 * drag_corner path warps the pointer onto it. */
 			if (config.drag_warp_cursor && edge == 0) {
-				double warp_x = x, warp_y = y;
+				double warp_x = canvas_x, warp_y = canvas_y;
 				if (resize_edge & (WLR_EDGE_LEFT | WLR_EDGE_RIGHT)) {
 					grab_x = (resize_edge & WLR_EDGE_RIGHT)
 								 ? gc->geom.x + gc->geom.width
@@ -1148,6 +1187,9 @@ bool pointer_begin_move_resize(Client *gc, uint32_t mode, double x, double y,
 								 : gc->geom.y;
 					warp_y = grab_y;
 				}
+				if (on_canvas)
+					canvas_canvas_to_screen(canvas_mon, warp_x, warp_y,
+											&warp_x, &warp_y);
 				wlr_cursor_warp_closest(server.cursor, NULL, warp_x, warp_y);
 			}
 			server.grab_offset_x = grab_x;
@@ -1350,21 +1392,8 @@ void pointer_process_motion(uint32_t time, struct wlr_input_device *device,
 		pointer_cursor_activity();
 		wlr_idle_notifier_v1_notify_activity(server.idle_notifier, server.seat);
 
-		{
-			Monitor *canvas_mon;
-			wl_list_for_each(canvas_mon, &server.monitors, link) {
-				if (!canvas_mon->canvas_dragging)
-					continue;
-
-				uint32_t tag = get_mon_curtag(canvas_mon);
-				if (canvas_mon->pertag && tag < PERTAG_SLOTS) {
-					canvas_mon->pertag->canvas_x[tag] -= dx;
-					canvas_mon->pertag->canvas_y[tag] -= dy;
-					canvas_update_camera(canvas_mon);
-				}
-				return;
-			}
-		}
+		if (canvas_drag_motion(dx, dy))
+			return;
 
 		Monitor *oldmon = server.selected_monitor;
 		set_selected_monitor(
@@ -1439,8 +1468,13 @@ void pointer_process_motion(uint32_t time, struct wlr_input_device *device,
 
 	/* If we are currently grabbing the mouse, handle and return */
 	if (server.cursor_mode == CurMove) {
-		client_drag_motion(server.grab_client, server.cursor->x,
-						   server.cursor->y, wsov_drop_target);
+		double grab_x = server.cursor->x, grab_y = server.cursor->y;
+		if (server.grab_client &&
+			canvas_client_is_on_canvas(server.grab_client))
+			canvas_screen_to_canvas(server.grab_client->mon, grab_x, grab_y,
+								   &grab_x, &grab_y);
+		client_drag_motion(server.grab_client, grab_x, grab_y,
+						   wsov_drop_target);
 		return;
 	} else if (server.cursor_mode == CurResize) {
 		if (server.grab_client->isfloating) {
@@ -1448,8 +1482,12 @@ void pointer_process_motion(uint32_t time, struct wlr_input_device *device,
 			Monitor *m = server.grab_client->mon;
 			if (m && m->last_resize_frame != m->frame_serial) {
 				m->last_resize_frame = m->frame_serial;
-				pointer_resize_floating_window(
-					server.grab_client, server.cursor->x, server.cursor->y);
+				double grab_x = server.cursor->x, grab_y = server.cursor->y;
+				if (canvas_client_is_on_canvas(server.grab_client))
+					canvas_screen_to_canvas(m, grab_x, grab_y, &grab_x,
+										   &grab_y);
+				pointer_resize_floating_window(server.grab_client, grab_x,
+											   grab_y);
 			}
 			return;
 		} else {
@@ -1669,10 +1707,16 @@ int32_t pointer_hide_cursor(void *data) {
 }
 
 void pointer_warp_to_client(const Client *c) {
+	if (!c || !c->mon)
+		return;
+
+	double x = c->geom.x + c->geom.width / 2.0;
+	double y = c->geom.y + c->geom.height / 2.0;
+	if (canvas_client_is_on_canvas(c))
+		canvas_canvas_to_screen(c->mon, x, y, &x, &y);
+
 	if (INSIDEMON(c)) {
-		wlr_cursor_warp_closest(server.cursor, NULL,
-								c->geom.x + c->geom.width / 2.0,
-								c->geom.y + c->geom.height / 2.0);
+		wlr_cursor_warp_closest(server.cursor, NULL, x, y);
 		pointer_process_motion(0, NULL, 0, 0, 0, 0);
 	}
 }
@@ -1770,8 +1814,9 @@ bool pointer_process_button_press(struct wlr_pointer_button_event *event) {
 					  &bar, NULL, NULL);
 
 		if (event->button == BTN_LEFT && !surface && !bar &&
-			pointer_mon && !server.session_locked && !wsov_active) {
-			pointer_mon->canvas_dragging = true;
+			pointer_mon && !server.session_locked && !wsov_active &&
+			CLEANMASK(keyboard_hard_modifiers()) == 0 &&
+			canvas_begin_drag(pointer_mon)) {
 			pointer_focus(NULL, NULL, 0, 0, 0);
 			return true;
 		}
@@ -1875,8 +1920,9 @@ bool pointer_process_button_press(struct wlr_pointer_button_event *event) {
 
 		if (event->button == BTN_LEFT && c && !bar &&
 			config.enable_border_resize) {
-			uint32_t edge = client_resize_edge_at(c, surface, server.cursor->x,
-												  server.cursor->y);
+			double px = server.cursor->x, py = server.cursor->y;
+			pointer_to_client_coords(c, &px, &py);
+			uint32_t edge = client_resize_edge_at(c, surface, px, py);
 			if (edge &&
 				pointer_begin_move_resize(c, CurResize, server.cursor->x,
 										  server.cursor->y, edge)) {
@@ -1886,17 +1932,10 @@ bool pointer_process_button_press(struct wlr_pointer_button_event *event) {
 		}
 		break;
 	case WL_POINTER_BUTTON_STATE_RELEASED:
-		if (event->button == BTN_LEFT) {
-			Monitor *canvas_mon;
-			wl_list_for_each(canvas_mon, &server.monitors, link) {
-				if (!canvas_mon->canvas_dragging)
-					continue;
-
-				canvas_mon->canvas_dragging = false;
-				server.cursor_mode = CurNormal;
-				pointer_process_motion(0, NULL, 0, 0, 0, 0);
-				return true;
-			}
+		if (event->button == BTN_LEFT && canvas_end_drag()) {
+			server.cursor_mode = CurNormal;
+			pointer_process_motion(0, NULL, 0, 0, 0, 0);
+			return true;
 		}
 		if ((server.cursor_mode == CurMove ||
 			 server.cursor_mode == CurResize) &&

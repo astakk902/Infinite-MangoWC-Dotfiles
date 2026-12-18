@@ -191,6 +191,19 @@ It is formed by tag numbers `1`–`9`, optionally combined with `|`.
 | `dwindle_split_vertical` | - | Set split window direction to vertical in dwindle layout. |
 | `dwindle_toggle_current_split` | - | Toggle split direction of current window in dwindle layout. |
 
+### Infinite Canvas
+
+See [Infinite Canvas](/wm/infinite-canvas) for the camera model and configuration.
+
+| Command | Param | Description |
+| :--- | :--- | :--- |
+| `canvaszoomin` | - | Zoom the canvas in by `canvas_zoom_step`. |
+| `canvaszoomout` | - | Zoom the canvas out by `canvas_zoom_step`. |
+| `canvaszoomreset` | - | Reset the canvas zoom, keeping the pan offset. |
+| `canvasreset` | - | Reset both zoom and pan of the current tag. |
+| `canvaspan` | `left/right/up/down` | Move the camera by `canvas_pan_step`. |
+| `canvascenterclient` | - | Center the camera on the focused window. |
+
 ### System
 
 | Command | Param | Description |

@@ -13,6 +13,7 @@ description: A lightweight and feature-rich Wayland compositor based on dwl.
 Beyond basic window management, mangowm provides a rich set of features designed for a modern Wayland experience.
 
 - **[Animations](/wm/visuals/animations)** — Smooth, customizable animations for opening, moving, closing windows and tag switching.
+- **[Infinite Canvas](/wm/infinite-canvas)** — Pan and zoom each tag like an unbounded desktop, with a per-tag camera.
 - **[Layouts](/wm/window-management/layouts)** — Supports Scroller, Master-Stack, Monocle, Grid, Deck, and more, with per-tag layouts.
 - **[Visual Effects](/wm/visuals/effects)** — Built-in blur, shadows, corner radius, and opacity effects powered by scenefx.
 - **[IPC & Scripting](/wm/ipc)** — Control the compositor externally with robust IPC support for custom scripts and widgets.

@@ -1,5 +1,6 @@
 #include "mango/dispatch/bind.h"
 #include "mango/animation/client.h"
+#include "mango/canvas/canvas.h"
 #include "mango/common/log.h"
 #include "mango/common/server.h"
 #include "mango/common/util.h"
@@ -1884,6 +1885,11 @@ int32_t toggle_floating(const Arg *arg) {
 	}
 
 	client_set_floating(sel, isfloating, false);
+
+	/* If the window left the canvas (tiled again) or came back, keep it in
+	 * view instead of leaving it on the far layout island. */
+	if (sel->mon)
+		canvas_ensure_client_visible(sel->mon, sel);
 	return 0;
 }
 
@@ -2836,4 +2842,74 @@ int32_t load_config_file(const Arg *arg) {
 	snprintf(server.cli_config_path, sizeof(server.cli_config_path), "%s",
 			 arg->v);
 	return reload_config(arg);
+}
+
+
+int32_t canvas_zoom_in(const Arg *arg) {
+	(void)arg;
+	if (server.selected_monitor)
+		canvas_zoom_by(server.selected_monitor, config.canvas_zoom_step);
+	return 0;
+}
+
+int32_t canvas_zoom_out(const Arg *arg) {
+	(void)arg;
+	if (server.selected_monitor)
+		canvas_zoom_by(server.selected_monitor, 1.0 / config.canvas_zoom_step);
+	return 0;
+}
+
+int32_t canvas_zoom_reset(const Arg *arg) {
+	(void)arg;
+	if (server.selected_monitor)
+		canvas_reset_zoom(server.selected_monitor);
+	return 0;
+}
+
+int32_t canvas_reset(const Arg *arg) {
+	(void)arg;
+	if (server.selected_monitor)
+		canvas_reset_camera(server.selected_monitor);
+	return 0;
+}
+
+int32_t canvas_pan_action(const Arg *arg) {
+	Monitor *m = server.selected_monitor;
+	if (!m || !arg)
+		return 0;
+
+	double step = config.canvas_pan_step;
+	double dx = 0.0, dy = 0.0;
+	switch (arg->i) {
+	case LEFT:
+		dx = -step;
+		break;
+	case RIGHT:
+		dx = step;
+		break;
+	case UP:
+		dy = -step;
+		break;
+	case DOWN:
+		dy = step;
+		break;
+	default:
+		break;
+	}
+
+	canvas_pan(m, dx, dy);
+	return 0;
+}
+
+int32_t canvas_center(const Arg *arg) {
+	(void)arg;
+	Monitor *m = server.selected_monitor;
+	if (!m)
+		return 0;
+
+	if (m->sel)
+		canvas_center_client(m, m->sel);
+	else
+		canvas_reset_camera(m);
+	return 0;
 }

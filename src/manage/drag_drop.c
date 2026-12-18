@@ -1,5 +1,6 @@
 #include "mango/manage/drag_drop.h"
 #include "mango/animation/client.h"
+#include "mango/canvas/canvas.h"
 #include "mango/common/scene_node.h"
 #include "mango/common/server.h"
 #include "mango/common/util.h"
@@ -180,8 +181,29 @@ bool client_drag_begin(Client *c, double x, double y) {
 	 * Build the card from the current buffer aspect without resizing the
 	 * client. The live scene is scaled for the drag; the real window only
 	 * receives a configure when it is placed after release.
+	 *
+	 * The card tree lives in screen space (a normal overlay layer), so all of
+	 * its geometry must be in screen coordinates even when the client sits on
+	 * a panned/zoomed canvas.
 	 */
-	struct wlr_box card_geometry = c->geom;
+	struct wlr_box screen_geometry = c->geom;
+	double screen_x = x, screen_y = y;
+	bool on_canvas = canvas_client_is_on_canvas(c);
+	if (on_canvas) {
+		double x0, y0, x1, y1;
+		canvas_canvas_to_screen(c->mon, c->geom.x, c->geom.y, &x0, &y0);
+		canvas_canvas_to_screen(c->mon, c->geom.x + c->geom.width,
+								c->geom.y + c->geom.height, &x1, &y1);
+		screen_geometry = (struct wlr_box){
+			.x = (int32_t)lround(x0),
+			.y = (int32_t)lround(y0),
+			.width = MANGO_MAX(1, (int32_t)lround(x1 - x0)),
+			.height = MANGO_MAX(1, (int32_t)lround(y1 - y0)),
+		};
+		canvas_canvas_to_screen(c->mon, x, y, &screen_x, &screen_y);
+	}
+
+	struct wlr_box card_geometry = screen_geometry;
 	if (c->drag_to_tile && config.drag_tile_to_tile) {
 		int32_t source_width = MANGO_MAX(1, card_geometry.width);
 		int32_t source_height = MANGO_MAX(1, card_geometry.height);
@@ -199,16 +221,24 @@ bool client_drag_begin(Client *c, double x, double y) {
 		int32_t card_height =
 			MANGO_MAX(1, (int32_t)lround(source_height * card_scale));
 		card_geometry = (struct wlr_box){
-			.x = (int32_t)lround(x) - card_width / 2,
-			.y = (int32_t)lround(y) - card_height / 2,
+			.x = (int32_t)lround(screen_x) - card_width / 2,
+			.y = (int32_t)lround(screen_y) - card_height / 2,
 			.width = card_width,
 			.height = card_height,
 		};
 	}
 	if (!client_drag_card_begin(c, &card_geometry))
-		card_geometry = c->geom;
-	server.grab_offset_x = (int32_t)(x - card_geometry.x);
-	server.grab_offset_y = (int32_t)(y - card_geometry.y);
+		card_geometry = screen_geometry;
+	else
+		c->drag_card_source_geom = screen_geometry;
+
+	c->drag_card_offset_x = screen_x - card_geometry.x;
+	c->drag_card_offset_y = screen_y - card_geometry.y;
+
+	/* Fallback geometry (no card): the real window is moved in canvas
+	 * coordinates. */
+	server.grab_offset_x = (int32_t)(x - c->geom.x);
+	server.grab_offset_y = (int32_t)(y - c->geom.y);
 	return true;
 }
 
@@ -409,6 +439,21 @@ bool client_drag_card_finish(Client *c) {
 		return false;
 
 	struct wlr_box final_geometry = c->drag_card_geom;
+	/* The card is in screen space; the client lives in canvas space. */
+	if (c->mon && canvas_client_is_on_canvas(c)) {
+		double x0, y0, x1, y1;
+		canvas_screen_to_canvas(c->mon, final_geometry.x, final_geometry.y,
+							   &x0, &y0);
+		canvas_screen_to_canvas(
+			c->mon, final_geometry.x + final_geometry.width,
+			final_geometry.y + final_geometry.height, &x1, &y1);
+		final_geometry = (struct wlr_box){
+			.x = (int32_t)lround(x0),
+			.y = (int32_t)lround(y0),
+			.width = MANGO_MAX(1, (int32_t)lround(x1 - x0)),
+			.height = MANGO_MAX(1, (int32_t)lround(y1 - y0)),
+		};
+	}
 	client_drag_card_destroy_nodes(c);
 	c->geom = c->float_geom = c->current = c->pending = c->animainit_geom =
 		c->animation.current = c->animation.initial = final_geometry;
@@ -502,10 +547,16 @@ void client_drag_motion(Client *c, double x, double y, bool wsov_drop_target) {
 	if (!c || server.cursor_mode != CurMove)
 		return;
 
+	/* The card and the hit tests below are in screen space, the client
+	 * geometry is in canvas space. */
+	double screen_x = x, screen_y = y;
+	if (canvas_client_is_on_canvas(c))
+		canvas_canvas_to_screen(c->mon, x, y, &screen_x, &screen_y);
+
 	c->iscustomsize = 1;
 	Client *target = NULL;
 	if (c->drag_to_tile && !wsov_drop_target)
-		target = client_drag_group_bar_target_at(x, y, c);
+		target = client_drag_group_bar_target_at(screen_x, screen_y, c);
 	server.drop_to_group = target != NULL;
 
 	Client *closest = NULL;
@@ -517,7 +568,7 @@ void client_drag_motion(Client *c, double x, double y, bool wsov_drop_target) {
 	}
 
 	if (c->drag_card_tree)
-		workspace_overview_handle_normal_drag_motion(x, y);
+		workspace_overview_handle_normal_drag_motion(screen_x, screen_y);
 
 	if (!wsov_drop_target && closest && server.drop_client &&
 		closest != server.drop_client) {
@@ -538,8 +589,8 @@ void client_drag_motion(Client *c, double x, double y, bool wsov_drop_target) {
 
 	if (client_drag_card_active(c)) {
 		struct wlr_box card_geometry = c->drag_card_geom;
-		card_geometry.x = (int32_t)round(x) - server.grab_offset_x;
-		card_geometry.y = (int32_t)round(y) - server.grab_offset_y;
+		card_geometry.x = (int32_t)round(screen_x) - c->drag_card_offset_x;
+		card_geometry.y = (int32_t)round(screen_y) - c->drag_card_offset_y;
 		client_drag_card_update(c, &card_geometry);
 	} else {
 		c->float_geom = (struct wlr_box){

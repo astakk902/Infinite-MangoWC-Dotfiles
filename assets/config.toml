@@ -53,6 +53,21 @@ animation_curve_focus = [0.46, 1.0, 0.29, 1]
 animation_curve_opacity_fade_out = [0.5, 0.5, 0.5, 0.5]
 animation_curve_opacity_fade_in = [0.46, 1.0, 0.29, 1]
 
+# Infinite Canvas
+# canvas_mouse_pan: drag empty canvas with the left mouse button
+# canvas_free_windows: new windows spawn free at the viewport (floating)
+# canvas_scroll_zoom: CTRL + scroll wheel zooms the tag under the pointer
+# canvas_filter_nearest: nearest-neighbor filter when zoomed in (crisper at
+#                        integer zoom like 2x, jaggier at fractional zoom)
+canvas_mouse_pan = 1
+canvas_free_windows = 1
+canvas_scroll_zoom = 1
+canvas_filter_nearest = 0
+canvas_zoom_step = 1.1
+canvas_zoom_min = 0.25
+canvas_zoom_max = 4.0
+canvas_pan_step = 120
+
 # Scroller Layout Setting
 scroller_structs = 20
 scroller_default_proportion = 0.8
@@ -191,6 +206,21 @@ overlay_color = 0x14a57cff
 # workspace overview
 "SUPER+Tab" = "toggleworkspaceoverview,all"
 "ALT+Tab" = "overcircle,next"
+
+# Infinite Canvas
+# zoom in/out around the viewport center
+"CTRL+SUPER+Up" = "canvaszoomin"
+"CTRL+SUPER+Down" = "canvaszoomout"
+# reset zoom only / reset zoom and pan
+"CTRL+SUPER+0" = "canvaszoomreset"
+"CTRL+SUPER+SHIFT+0" = "canvasreset"
+# pan the camera
+"CTRL+SUPER+h" = "canvaspan,left"
+"CTRL+SUPER+l" = "canvaspan,right"
+"CTRL+SUPER+k" = "canvaspan,up"
+"CTRL+SUPER+j" = "canvaspan,down"
+# center the focused window on the viewport
+"CTRL+SUPER+c" = "canvascenterclient"
 
 # switch window focus
 "ALT+Left" = "focusdir,left"

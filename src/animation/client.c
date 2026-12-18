@@ -1,3 +1,4 @@
+#include "mango/canvas/canvas.h"
 #include "mango/animation/client.h"
 #include "mango/animation/common.h"
 #include "mango/common/scene_node.h"
@@ -1098,8 +1099,13 @@ void client_set_drop_area(Client *c) {
 		return;
 	}
 
-	double rel_x = server.cursor->x - c->geom.x - bw;
-	double rel_y = server.cursor->y - c->geom.y - bw;
+	double cursor_x = server.cursor->x;
+	double cursor_y = server.cursor->y;
+	if (canvas_client_is_on_canvas(c))
+		canvas_screen_to_canvas(c->mon, cursor_x, cursor_y, &cursor_x,
+							   &cursor_y);
+	double rel_x = cursor_x - c->geom.x - bw;
+	double rel_y = cursor_y - c->geom.y - bw;
 	const Layout *cur_layout = c->mon->pertag->ltidxs[get_client_tag_idx(c)];
 	struct wlr_box drop_box;
 	int32_t drop_direction = client_drop_zone(
@@ -1512,17 +1518,12 @@ void client_cleanup_wayland_surface_scaling(Client *c) {
 }
 
 static bool client_clip_surface_to_monitor(Client *c, struct wlr_box *clip) {
-    /*
-     * Infinite Canvas: the output viewport clips what is visible on screen.
-     * Do not permanently crop canvas surfaces to the monitor rectangle.
-     */
-    if (c && c->mon && c->scene && c->mon->canvas_layers) {
-        struct wlr_scene_tree *parent = c->scene->node.parent;
-
-        if (parent == c->mon->canvas_layers[LyrTile] ||
-            parent == c->mon->canvas_layers[LyrFloat])
-            return true;
-    }
+	/*
+	 * Infinite Canvas: the output viewport clips what is visible on screen.
+	 * Do not permanently crop canvas surfaces to the monitor rectangle.
+	 */
+	if (canvas_client_is_on_canvas(c))
+		return true;
 
 	bool needs_monitor_clip = c->animation.running || c->animation.tagining ||
 							  c->animation.tagouting ||

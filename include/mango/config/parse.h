@@ -580,6 +580,16 @@ typedef struct {
 	float globalcolor[4];
 	float overlaycolor[4];
 
+	/* infinite canvas */
+	int32_t canvas_mouse_pan;
+	int32_t canvas_free_windows;
+	int32_t canvas_scroll_zoom;
+	int32_t canvas_filter_nearest;
+	double canvas_zoom_step;
+	double canvas_zoom_min;
+	double canvas_zoom_max;
+	double canvas_pan_step;
+
 	int32_t log_level;
 	uint32_t capslock;
 

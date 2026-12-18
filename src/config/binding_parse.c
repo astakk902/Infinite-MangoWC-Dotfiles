@@ -546,6 +546,19 @@ FuncType parse_func_name(char *func_name, Arg *arg, char *arg_value,
 	} else if (strcmp(func_name, "setmfact") == 0) {
 		func = set_master_factor;
 		(*arg).f = atof(arg_value);
+	} else if (strcmp(func_name, "canvaszoomin") == 0) {
+		func = canvas_zoom_in;
+	} else if (strcmp(func_name, "canvaszoomout") == 0) {
+		func = canvas_zoom_out;
+	} else if (strcmp(func_name, "canvaszoomreset") == 0) {
+		func = canvas_zoom_reset;
+	} else if (strcmp(func_name, "canvasreset") == 0) {
+		func = canvas_reset;
+	} else if (strcmp(func_name, "canvaspan") == 0) {
+		func = canvas_pan_action;
+		(*arg).i = parse_direction(arg_value);
+	} else if (strcmp(func_name, "canvascenterclient") == 0) {
+		func = canvas_center;
 	} else if (strcmp(func_name, "zoom") == 0) {
 		func = zoom;
 	} else if (strcmp(func_name, "exchange_client") == 0) {

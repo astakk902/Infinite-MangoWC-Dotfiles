@@ -1,3 +1,4 @@
+#include "mango/canvas/canvas.h"
 #include "mango/manage/client.h"
 #include "mango/animation/client.h"
 #include "mango/common/input-event-codes.h"
@@ -2368,11 +2369,8 @@ void handle_client_map(struct wl_listener *listener, void *data) {
 	c->id = generate_client_id();
 
 	/* Create scene tree for this client and its border */
-	c->scene = client_surface(c)->data =
-		wlr_scene_tree_create(
-        c->mon && c->mon->canvas_layers
-            ? c->mon->canvas_layers[LyrTile]
-            : server.layers[LyrTile]);
+	c->scene = client_surface(c)->data = wlr_scene_tree_create(
+		canvas_layer_for_client(c, LyrTile));
 	wlr_scene_node_set_enabled(&c->scene->node, c->type != XDGShell);
 	c->scene_surface =
 		c->type == XDGShell
@@ -2489,6 +2487,10 @@ void handle_client_map(struct wl_listener *listener, void *data) {
 
 	client_set_rules(c, NULL, NULL);
 
+	/* Infinite Canvas: new windows on a canvas tag spawn freely at the
+	 * viewport instead of joining the fixed layout island. */
+	canvas_place_new_client(c->mon, c);
+
 	client_set_xwayland(c);
 
 	if (!c->isfloating || c->force_tiled_state) {
@@ -2511,6 +2513,8 @@ void handle_client_map(struct wl_listener *listener, void *data) {
 	// make sure the animation is open type
 	c->is_pending_open_animation = true;
 	resize(c, c->geom, (ResizeOpts){.interact = 0});
+	if (canvas_client_is_on_canvas(c) && c->mon)
+		canvas_ensure_client_visible(c->mon, c);
 	workspace_overview_client_added(c);
 	printstatus(IPC_WATCH_ARRANGGE);
 }
@@ -3362,10 +3366,6 @@ void client_switch_view(const Arg *arg, bool want_animation) {
 		client_view_on_monitor(arg, want_animation, server.selected_monitor,
 							   true);
 	}
-
-    Monitor *canvas_monitor;
-    wl_list_for_each(canvas_monitor, &server.monitors, link)
-        canvas_update_camera(canvas_monitor);
 }
 
 void tag_client(const Arg *arg, Client *target_client) {
@@ -3562,6 +3562,13 @@ void client_set_floating(Client *c, int32_t floating, bool want_animation) {
 
 		client_pending_maximized_state(c, 0);
 		exit_scroller_stack(c);
+
+		/* Infinite Canvas: detaching a window must not teleport it to the
+		 * monitor center - keep its canvas position. */
+		if (canvas_client_is_on_canvas(c)) {
+			c->iscustompos = 1;
+			c->float_geom = c->geom;
+		}
 
 		// Recomputes the centered coordinates.
 		if (!client_is_x11(c) && !c->iscustompos)
@@ -4539,30 +4546,14 @@ uint32_t client_target_layer(Client *c) {
 }
 
 // sync client scene to its target layer
-static struct wlr_scene_tree *client_canvas_parent(
-    Client *c, uint32_t layer) {
-    if (c && c->mon && c->mon->canvas_layers &&
-        layer < NUM_LAYERS &&
-        (layer == LyrTile || layer == LyrFloat) &&
-        c->mon->canvas_layers[layer])
-        return c->mon->canvas_layers[layer];
-
-    return server.layers[layer];
-}
-
 void client_sync_layer(Client *c) {
-    if (!c || !c->scene || !c->mon)
-        return;
-
-    client_update_input_penetration(c);
-
-    uint32_t layer = client_target_layer(c);
-    struct wlr_scene_tree *parent = client_canvas_parent(c, layer);
-
-    if (c->scene->node.parent != parent)
-        client_reparent_group(c);
-
-    client_sync_blur_optimized(c);
+	if (!c || !c->scene || !c->mon)
+		return;
+	client_update_input_penetration(c);
+	if (c->scene->node.parent !=
+		canvas_layer_for_client(c, client_target_layer(c)))
+		client_reparent_group(c);
+	client_sync_blur_optimized(c);
 }
 
 
@@ -4583,7 +4574,8 @@ void client_add_group_bar(Client *c) {
 	uint32_t layer = client_target_layer(c);
 
 	c->group_bar = mango_bar_decoration_create(
-		c, GroupBar, false, server.layers[layer], config.groupbardata, 0, 0);
+		c, GroupBar, false, canvas_layer_for_client(c, layer),
+		config.groupbardata, 0, 0);
 	if (!c->group_bar)
 		return;
 	wlr_scene_node_lower_to_bottom(&c->group_bar->scene->node);
@@ -4704,25 +4696,31 @@ void client_raise_group(Client *c) {
 }
 
 void client_reparent_group(Client *c) {
-    if (!c || !c->mon)
-        return;
+	if (!c || !c->mon)
+		return;
 
-    Client *cur = client_group_head(c);
+	Client *cur = client_group_head(c);
 
-    while (cur) {
-        uint32_t layer = client_target_layer(cur);
-        struct wlr_scene_tree *parent = client_canvas_parent(cur, layer);
+	while (cur) {
+		uint32_t layer = client_target_layer(cur);
+		struct wlr_scene_tree *parent = canvas_layer_for_client(cur, layer);
 
-        if (cur->group_bar)
-            wlr_scene_node_reparent(&cur->group_bar->scene->node, parent);
+		if (cur->group_bar) {
+			struct wlr_scene_node *bar = &cur->group_bar->scene->node;
+			if (!canvas_tree_is_canvas(cur->mon, parent))
+				mango_scene_node_restore_canvas(bar);
+			wlr_scene_node_reparent(bar, parent);
+		}
 
-        wlr_scene_node_reparent(&cur->scene->node, parent);
-        client_sync_blur_optimized(cur);
-        cur = cur->group_next;
-    }
+		if (!canvas_tree_is_canvas(cur->mon, parent))
+			mango_scene_node_restore_canvas(&cur->scene->node);
+		wlr_scene_node_reparent(&cur->scene->node, parent);
+		client_sync_blur_optimized(cur);
+		cur = cur->group_next;
+	}
 
-    if (c->tab_prev || c->tab_next)
-        client_reparent_tab(c);
+	if (c->tab_prev || c->tab_next)
+		client_reparent_tab(c);
 }
 
 

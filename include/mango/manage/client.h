@@ -146,6 +146,8 @@ struct Client {
 	struct wl_list drag_card_surfaces;
 	struct wlr_box drag_card_geom;
 	struct wlr_box drag_card_source_geom;
+	double drag_card_offset_x;
+	double drag_card_offset_y;
 
 	struct wlr_xdg_toplevel_decoration_v1 *decoration;
 	struct wl_listener foreign_activate_request;
