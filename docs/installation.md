@@ -273,6 +273,10 @@ You can install it using the `xbps` package manager:
 xbps-install mangowc
 ```
 
+> **Note:** for the Infinite Canvas fork, build from source (see
+> [Building from Source](#building-from-source)). Void already ships the
+> required `wlroots-devel` 0.20 and `scenefx-devel` 0.5 packages.
+
 ---
 
 ## Building from Source
@@ -304,7 +308,7 @@ Names of the development packages per distribution:
 | Arch | `wayland wayland-protocols libinput libdrm libxkbcommon pixman libdisplay-info libliftoff hwdata seatd pcre2 pango cjson xorg-xwayland libxcb meson ninja` |
 | Fedora | `wayland-devel wayland-protocols-devel libinput-devel libdrm-devel libxkbcommon-devel pixman-devel libdisplay-info-devel libliftoff-devel hwdata seatd pcre2-devel pango-devel cjson-devel xorg-x11-server-Xwayland libxcb-devel meson ninja-build` |
 | Debian/Ubuntu | `libwayland-dev wayland-protocols libinput-dev libdrm-dev libxkbcommon-dev libpixman-1-dev libdisplay-info-dev libliftoff-dev hwdata seatd libpcre2-dev libpango1.0-dev libcjson-dev xwayland libxcb1-dev meson ninja-build` |
-| Void | `wayland wayland-protocols libinput libdrm libxkbcommon pixman libdisplay-info libliftoff hwdata seatd pcre2 pango cjson xorg-server-xwayland libxcb meson ninja` |
+| Void | `meson ninja pkgconf wayland-devel wayland-protocols libinput-devel libdrm-devel libxkbcommon-devel pixman-devel pcre2-devel cJSON-devel pango-devel cairo-devel libglvnd-devel glu-devel xorg-server-xwayland libxcb-devel xcb-util-wm-devel seatd hwdata libdisplay-info-devel libliftoff-devel` |
 
 You will need to build `wlroots` (0.20) and `scenefx` (0.5) manually as well, since most distributions do not package those exact versions yet.
 

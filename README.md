@@ -119,10 +119,16 @@ sudo apt install build-essential meson ninja-build pkg-config libwayland-dev \
   xwayland libxcb1-dev
 
 # Void
-sudo xbps-install -S base-devel meson ninja pkgconf wayland wayland-protocols \
-  libinput libdrm libxkbcommon pixman pcre2 cjson pango cairo mesa \
-  xorg-server-xwayland libxcb
+sudo xbps-install -S base-devel meson ninja pkgconf wayland-devel \
+  wayland-protocols libinput-devel libdrm-devel libxkbcommon-devel \
+  pixman-devel pcre2-devel cJSON-devel pango-devel cairo-devel \
+  libglvnd-devel glu-devel xorg-server-xwayland libxcb-devel \
+  xcb-util-wm-devel seatd hwdata libdisplay-info-devel libliftoff-devel
 ```
+
+> Void already packages `wlroots-devel` 0.20 and `scenefx-devel` 0.5, so on
+> that distro step 2 becomes:
+> `sudo xbps-install -S wlroots-devel scenefx-devel`.
 
 ### 2. Build wlroots 0.20 and scenefx 0.5
 
