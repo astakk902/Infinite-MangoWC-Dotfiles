@@ -26,7 +26,9 @@
 
 ---
 
-[![Infinite Canvas demo](assets/infinite-canva.jpg)](assets/infinite-canva.mp4)
+https://github.com/user-attachments/assets/bb83004a-0563-4b48-ad89-6461a9b78b1f
+
+https://github.com/user-attachments/assets/0e480a7d-b0c3-459c-97d2-96aabd58667c
 
 
 
@@ -86,6 +88,133 @@ git clone https://github.com/DreamMaoMao/mango-config.git ~/.config/mango
 ### Other distributions
 
 See the [Installation Guide](https://mangowm.github.io/docs/wm/installation) for Fedora, Gentoo, Guix, NixOS, openSUSE, PikaOS, AerynOS, and building from source.
+
+## Infinite Canvas - step by step (any distro)
+
+The canvas is plain C on top of wlroots/scenefx: nothing in it is Nix-specific.
+The only work is getting the dependencies and starting the session.
+
+### 1. Install the build dependencies
+
+You need Meson, Ninja, pkg-config and the development packages for Wayland,
+libinput, libdrm, libxkbcommon, pixman, pcre2, cjson, Pango, Cairo, OpenGL ES
+and (optionally, for X11 apps) Xwayland and libxcb.
+
+```bash
+# Arch
+sudo pacman -S base-devel meson ninja pkgconf wayland wayland-protocols \
+  libinput libdrm libxkbcommon pixman pcre2 cjson pango cairo mesa \
+  xorg-xwayland libxcb
+
+# Fedora
+sudo dnf install gcc meson ninja-build pkgconf-pkg-config wayland-devel \
+  wayland-protocols-devel libinput-devel libdrm-devel libxkbcommon-devel \
+  pixman-devel pcre2-devel cjson-devel pango-devel cairo-devel mesa-libGLES \
+  xorg-x11-server-Xwayland libxcb-devel
+
+# Debian / Ubuntu
+sudo apt install build-essential meson ninja-build pkg-config libwayland-dev \
+  wayland-protocols libinput-dev libdrm-dev libxkbcommon-dev libpixman-1-dev \
+  libpcre2-dev libcjson-dev libpango1.0-dev libcairo2-dev libgles-dev \
+  xwayland libxcb1-dev
+
+# Void
+sudo xbps-install -S base-devel meson ninja pkgconf wayland wayland-protocols \
+  libinput libdrm libxkbcommon pixman pcre2 cjson pango cairo mesa \
+  xorg-server-xwayland libxcb
+```
+
+### 2. Build wlroots 0.20 and scenefx 0.5
+
+Most distributions do not package these exact versions yet:
+
+```bash
+git clone -b 0.20.2 https://gitlab.freedesktop.org/wlroots/wlroots.git
+cd wlroots && meson setup build -Dprefix=/usr && sudo ninja -C build install
+cd ..
+
+git clone -b 0.5 https://github.com/wlrfx/scenefx.git
+cd scenefx && meson setup build -Dprefix=/usr && sudo ninja -C build install
+cd ..
+```
+
+> On NixOS (or any machine with Nix) you can skip all of this:
+> `nix build .#default` produces `./result/bin/mango` with everything pinned.
+
+### 3. Build and install Mango
+
+```bash
+git clone https://github.com/astakk902/Infinite-MangoWC-Dotfiles.git mango-infinite
+cd mango-infinite
+./build.sh --prefix /usr          # checks dependencies, builds
+sudo ./build.sh --prefix /usr --install
+```
+
+`build.sh` is a thin wrapper around Meson; if you prefer:
+
+```bash
+meson setup build -Dprefix=/usr
+ninja -C build
+sudo ninja -C build install
+```
+
+### 4. Configure the canvas
+
+```bash
+mkdir -p ~/.config/mango
+cp /etc/mango/config.conf ~/.config/mango/config.conf   # or config.toml
+```
+
+Add (or uncomment) in `~/.config/mango/config.conf`:
+
+```ini
+# drag the empty canvas with the left mouse button
+canvas_mouse_pan=1
+# new windows spawn free at the viewport instead of the tiling box
+canvas_free_windows=1
+# CTRL + scroll wheel zooms under the pointer
+canvas_scroll_zoom=1
+canvas_zoom_step=1.1
+canvas_zoom_min=0.25
+canvas_zoom_max=4.0
+canvas_pan_step=120
+
+# zoom / pan / reset
+bind=CTRL+SUPER,Up,canvaszoomin
+bind=CTRL+SUPER,Down,canvaszoomout
+bind=CTRL+SUPER,0,canvaszoomreset
+bind=CTRL+SUPER+SHIFT,0,canvasreset
+bind=CTRL+SUPER,h,canvaspan,left
+bind=CTRL+SUPER,l,canvaspan,right
+bind=CTRL+SUPER,k,canvaspan,up
+bind=CTRL+SUPER,j,canvaspan,down
+bind=CTRL+SUPER,c,canvascenterclient
+bind=CTRL+SUPER,f,togglefloating,
+```
+
+There is a ready-made fragment in [`dots/mango/canvas.conf`](dots/mango/canvas.conf);
+include it with `source=~/.config/mango/canvas.conf`.
+
+### 5. Input permissions and session start
+
+- On systemd distributions, logind grants input access automatically; make sure
+  your user is in the `video` and `input` groups.
+- On non-systemd distributions use `seatd` and add your user to the `video`
+  group (`seatd -g video` or the distro service).
+- Start from a TTY with `mango`, or from a display manager: the
+  `mango.desktop` session file is installed into
+  `$prefix/share/wayland-sessions`.
+
+### 6. Using it
+
+- Left-drag on empty space: pan the canvas.
+- `CTRL + scroll`: zoom under the pointer (`SUPER + scroll` keeps switching
+  workspaces).
+- `CTRL+SUPER+Up/Down`: zoom, `CTRL+SUPER+0`: reset zoom,
+  `CTRL+SUPER+Shift+0`: reset zoom and pan.
+- New windows open free on the canvas; `togglefloating` puts a window back in
+  the tiling layout (its canvas position is preserved).
+- Each tag remembers its own camera.
 
 ## Documentation
 
