@@ -1,6 +1,6 @@
 {
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+    nixpkgs.url = "github:NixOS/nixpkgs/0e38b80e89954d74990f056730ca713b6d95cdd6";
     flake-parts.url = "github:hercules-ci/flake-parts";
     scenefx = {
       url = "github:wlrfx/scenefx";

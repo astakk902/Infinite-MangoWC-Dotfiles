@@ -33,6 +33,7 @@ struct Monitor {
 	struct wl_list link;
 	struct wlr_output *wlr_output;
 	struct wlr_scene_output *scene_output;
+	struct wlr_scene_tree **canvas_layers;
 	struct wlr_output_state pending;
 	struct wl_listener frame;
 	struct wl_listener destroy;
@@ -68,6 +69,7 @@ struct Monitor {
 	Client *sel, *prevsel;
 	int32_t isoverview;
 	bool is_ws_overview;
+	bool canvas_dragging;
 	bool overview_input_blocked;
 	struct wsov_state *workspace_overview;
 	WorkspaceOverviewScope workspace_overview_scope;
@@ -131,6 +133,7 @@ struct Pertag {
 
 bool is_special_active(const Monitor *m);
 uint32_t get_mon_curtag(const Monitor *m);
+void canvas_update_camera(Monitor *m);
 bool special_has_clients(const Monitor *m);
 uint32_t get_monitor_active_tagset(const Monitor *m);
 Monitor *monitor_from_direction(enum wlr_direction dir);

@@ -1512,6 +1512,18 @@ void client_cleanup_wayland_surface_scaling(Client *c) {
 }
 
 static bool client_clip_surface_to_monitor(Client *c, struct wlr_box *clip) {
+    /*
+     * Infinite Canvas: the output viewport clips what is visible on screen.
+     * Do not permanently crop canvas surfaces to the monitor rectangle.
+     */
+    if (c && c->mon && c->scene && c->mon->canvas_layers) {
+        struct wlr_scene_tree *parent = c->scene->node.parent;
+
+        if (parent == c->mon->canvas_layers[LyrTile] ||
+            parent == c->mon->canvas_layers[LyrFloat])
+            return true;
+    }
+
 	bool needs_monitor_clip = c->animation.running || c->animation.tagining ||
 							  c->animation.tagouting ||
 							  !client_is_ignore_output_clip(c);

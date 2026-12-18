@@ -2369,7 +2369,10 @@ void handle_client_map(struct wl_listener *listener, void *data) {
 
 	/* Create scene tree for this client and its border */
 	c->scene = client_surface(c)->data =
-		wlr_scene_tree_create(server.layers[LyrTile]);
+		wlr_scene_tree_create(
+        c->mon && c->mon->canvas_layers
+            ? c->mon->canvas_layers[LyrTile]
+            : server.layers[LyrTile]);
 	wlr_scene_node_set_enabled(&c->scene->node, c->type != XDGShell);
 	c->scene_surface =
 		c->type == XDGShell
@@ -3359,6 +3362,10 @@ void client_switch_view(const Arg *arg, bool want_animation) {
 		client_view_on_monitor(arg, want_animation, server.selected_monitor,
 							   true);
 	}
+
+    Monitor *canvas_monitor;
+    wl_list_for_each(canvas_monitor, &server.monitors, link)
+        canvas_update_camera(canvas_monitor);
 }
 
 void tag_client(const Arg *arg, Client *target_client) {
@@ -4532,14 +4539,32 @@ uint32_t client_target_layer(Client *c) {
 }
 
 // sync client scene to its target layer
-void client_sync_layer(Client *c) {
-	if (!c || !c->scene || !c->mon)
-		return;
-	client_update_input_penetration(c);
-	if (c->scene->node.parent != server.layers[client_target_layer(c)])
-		client_reparent_group(c);
-	client_sync_blur_optimized(c);
+static struct wlr_scene_tree *client_canvas_parent(
+    Client *c, uint32_t layer) {
+    if (c && c->mon && c->mon->canvas_layers &&
+        layer < NUM_LAYERS &&
+        (layer == LyrTile || layer == LyrFloat) &&
+        c->mon->canvas_layers[layer])
+        return c->mon->canvas_layers[layer];
+
+    return server.layers[layer];
 }
+
+void client_sync_layer(Client *c) {
+    if (!c || !c->scene || !c->mon)
+        return;
+
+    client_update_input_penetration(c);
+
+    uint32_t layer = client_target_layer(c);
+    struct wlr_scene_tree *parent = client_canvas_parent(c, layer);
+
+    if (c->scene->node.parent != parent)
+        client_reparent_group(c);
+
+    client_sync_blur_optimized(c);
+}
+
 
 bool client_wants_group_bar(Client *c) {
 	if (!c)
@@ -4679,26 +4704,27 @@ void client_raise_group(Client *c) {
 }
 
 void client_reparent_group(Client *c) {
-	if (!c || !c->mon)
-		return;
+    if (!c || !c->mon)
+        return;
 
-	int32_t layer = client_target_layer(c);
+    Client *cur = client_group_head(c);
 
-	Client *cur = client_group_head(c);
-	while (cur) {
-		if (cur->group_bar) {
-			wlr_scene_node_reparent(&cur->group_bar->scene->node,
-									server.layers[layer]);
-		}
-		wlr_scene_node_reparent(&cur->scene->node, server.layers[layer]);
-		client_sync_blur_optimized(cur);
-		cur = cur->group_next;
-	}
+    while (cur) {
+        uint32_t layer = client_target_layer(cur);
+        struct wlr_scene_tree *parent = client_canvas_parent(cur, layer);
 
-	if (c->tab_prev || c->tab_next) {
-		client_reparent_tab(c);
-	}
+        if (cur->group_bar)
+            wlr_scene_node_reparent(&cur->group_bar->scene->node, parent);
+
+        wlr_scene_node_reparent(&cur->scene->node, parent);
+        client_sync_blur_optimized(cur);
+        cur = cur->group_next;
+    }
+
+    if (c->tab_prev || c->tab_next)
+        client_reparent_tab(c);
 }
+
 
 void client_handle_decorate_click(MangoBarDecoration *bar) {
 

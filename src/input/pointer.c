@@ -1350,6 +1350,22 @@ void pointer_process_motion(uint32_t time, struct wlr_input_device *device,
 		pointer_cursor_activity();
 		wlr_idle_notifier_v1_notify_activity(server.idle_notifier, server.seat);
 
+		{
+			Monitor *canvas_mon;
+			wl_list_for_each(canvas_mon, &server.monitors, link) {
+				if (!canvas_mon->canvas_dragging)
+					continue;
+
+				uint32_t tag = get_mon_curtag(canvas_mon);
+				if (canvas_mon->pertag && tag < PERTAG_SLOTS) {
+					canvas_mon->pertag->canvas_x[tag] -= dx;
+					canvas_mon->pertag->canvas_y[tag] -= dy;
+					canvas_update_camera(canvas_mon);
+				}
+				return;
+			}
+		}
+
 		Monitor *oldmon = server.selected_monitor;
 		set_selected_monitor(
 			monitor_at_point(server.cursor->x, server.cursor->y));
@@ -1752,6 +1768,14 @@ bool pointer_process_button_press(struct wlr_pointer_button_event *event) {
 
 		node_at_point(server.cursor->x, server.cursor->y, &surface, NULL, NULL,
 					  &bar, NULL, NULL);
+
+		if (event->button == BTN_LEFT && !surface && !bar &&
+			pointer_mon && !server.session_locked && !wsov_active) {
+			pointer_mon->canvas_dragging = true;
+			pointer_focus(NULL, NULL, 0, 0, 0);
+			return true;
+		}
+
 		if (toplevel_from_wlr_surface(surface, &c, &l) >= 0) {
 			if (c && c->scene && c->scene->node.enabled && c->mon &&
 				!c->mon->isoverview && VISIBLEON(c, c->mon) &&
@@ -1862,6 +1886,18 @@ bool pointer_process_button_press(struct wlr_pointer_button_event *event) {
 		}
 		break;
 	case WL_POINTER_BUTTON_STATE_RELEASED:
+		if (event->button == BTN_LEFT) {
+			Monitor *canvas_mon;
+			wl_list_for_each(canvas_mon, &server.monitors, link) {
+				if (!canvas_mon->canvas_dragging)
+					continue;
+
+				canvas_mon->canvas_dragging = false;
+				server.cursor_mode = CurNormal;
+				pointer_process_motion(0, NULL, 0, 0, 0, 0);
+				return true;
+			}
+		}
 		if ((server.cursor_mode == CurMove ||
 			 server.cursor_mode == CurResize) &&
 			server.grab_button && event->button != server.grab_button)
