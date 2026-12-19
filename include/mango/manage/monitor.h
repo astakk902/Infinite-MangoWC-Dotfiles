@@ -70,6 +70,9 @@ struct Monitor {
 	int32_t isoverview;
 	bool is_ws_overview;
 	bool canvas_dragging;
+	double canvas_drag_screen_x;
+	double canvas_drag_screen_y;
+	uint32_t canvas_spawn_index;
 	bool overview_input_blocked;
 	struct wsov_state *workspace_overview;
 	WorkspaceOverviewScope workspace_overview_scope;
@@ -133,7 +136,6 @@ struct Pertag {
 
 bool is_special_active(const Monitor *m);
 uint32_t get_mon_curtag(const Monitor *m);
-void canvas_update_camera(Monitor *m);
 bool special_has_clients(const Monitor *m);
 uint32_t get_monitor_active_tagset(const Monitor *m);
 Monitor *monitor_from_direction(enum wlr_direction dir);

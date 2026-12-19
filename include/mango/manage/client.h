@@ -146,6 +146,8 @@ struct Client {
 	struct wl_list drag_card_surfaces;
 	struct wlr_box drag_card_geom;
 	struct wlr_box drag_card_source_geom;
+	double drag_card_offset_x;
+	double drag_card_offset_y;
 
 	struct wlr_xdg_toplevel_decoration_v1 *decoration;
 	struct wl_listener foreign_activate_request;
@@ -255,6 +257,8 @@ struct Client {
 	struct wl_list wayland_scale_surfaces;
 	struct wlr_box wayland_scale_view;
 	bool wayland_scale_active;
+	/* last scale announced to the client (canvas zoom * output scale) */
+	float canvas_applied_scale;
 	/* temporarily hidden while workspace overview renders offscreen previews */
 	bool wsov_hidden;
 };

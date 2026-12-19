@@ -1,3 +1,4 @@
+#include "mango/canvas/canvas.h"
 #include "mango/manage/tab.h"
 #include "mango/common/scene_node.h"
 #include "mango/common/server.h"
@@ -504,11 +505,13 @@ void client_reparent_tab(Client *c) {
 			focus = it;
 
 	int32_t layer = client_target_layer(focus);
+	struct wlr_scene_tree *parent = canvas_layer_for_client(focus, layer);
 	for (Client *it = head; it; it = it->tab_next) {
 		if (!it->tab_bar)
 			continue;
-		wlr_scene_node_reparent(&it->tab_bar->scene->node,
-								server.layers[layer]);
+		if (!canvas_tree_is_canvas(it->mon, parent))
+			mango_scene_node_restore_canvas(&it->tab_bar->scene->node);
+		wlr_scene_node_reparent(&it->tab_bar->scene->node, parent);
 	}
 }
 
@@ -517,7 +520,7 @@ void client_add_tab_bar(Client *c) {
 		return;
 
 	c->tab_bar = mango_bar_decoration_create(
-		c, TabBar, true, server.layers[client_target_layer(c)],
+		c, TabBar, true, canvas_layer_for_client(c, client_target_layer(c)),
 		config.tabbardata, 0, 0);
 	if (!c->tab_bar)
 		return;
