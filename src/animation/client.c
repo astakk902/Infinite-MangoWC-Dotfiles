@@ -2528,8 +2528,17 @@ bool client_draw_frame(Client *c) {
 		return client_set_focus_opacity(c);
 	}
 
-	if (!c->need_output_flush)
-		return client_set_focus_opacity(c) || need_next_tick;
+	if (!c->need_output_flush) {
+		if (config.animations && c->animation.running) {
+			/* A running animation must always keep ticking: if the flush
+			 * flag was cleared elsewhere it would freeze at an intermediate
+			 * position/opacity forever (window invisible until another
+			 * event forces a repaint). */
+			c->need_output_flush = true;
+		} else {
+			return client_set_focus_opacity(c) || need_next_tick;
+		}
+	}
 
 	if (config.animations && c->animation.running) {
 		need_next_tick = true;
