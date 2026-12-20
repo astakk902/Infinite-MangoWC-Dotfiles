@@ -136,8 +136,15 @@ void canvas_refresh(Monitor *m) {
 	}
 
 	Client *c;
-	wl_list_for_each(c, &server.clients, link)
+	wl_list_for_each(c, &server.clients, link) {
 		canvas_sync_client_scale(m, c);
+		/* Any camera change is a good moment to re-evaluate the scene
+		 * visibility of the windows on this canvas: a flag left behind
+		 * by an interrupted animation is cleared here instead of
+		 * keeping the window hidden until some unrelated event. */
+		if (c->mon == m && canvas_client_is_on_canvas(c))
+			client_update_visibility(c);
+	}
 }
 
 void canvas_apply_frame(Monitor *m) { canvas_refresh(m); }
@@ -207,6 +214,12 @@ void canvas_set_zoom(Monitor *m, double zoom) {
 	double new = canvas_clamp_zoom(zoom);
 	if (new == old)
 		return;
+
+	/* If the focused window is already lost (camera left it entirely
+	 * outside the viewport), recover it first: anchoring would otherwise
+	 * preserve its off-screen position forever. */
+	if (m->sel && canvas_client_is_on_canvas(m->sel))
+		canvas_ensure_client_visible(m, m->sel);
 
 	/* Keep the focused window at the same on-screen position while the
 	 * zoom changes. Anchoring at the viewport center pushes windows that

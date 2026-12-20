@@ -4444,8 +4444,17 @@ bool client_should_visible(Client *c) {
 	if (c->isminimized && !c->animation.tagouting)
 		return false;
 
-	if (c->is_clip_to_hide)
-		return false;
+	if (c->is_clip_to_hide) {
+		/* The flag is only meaningful while a tag animation is running
+		 * (or in a scroller layout, where windows live off-strip).
+		 * Outside of those it is stale: keeping it would leave the
+		 * window hidden until some unrelated event forced a repaint.
+		 * Clear it here so the next visibility update self-heals. */
+		if (ISSCROLLTILED(c) || c->animation.tagining ||
+			c->animation.tagouting)
+			return false;
+		c->is_clip_to_hide = false;
+	}
 
 	if (c->ov_card_tree)
 		return true;
