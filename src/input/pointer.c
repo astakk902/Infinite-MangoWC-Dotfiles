@@ -1262,11 +1262,53 @@ void pointer_end_grab_client(bool follow_pointer) {
 	server.grab_button = 0;
 	server.start_drag_window = false;
 	if (gc->drag_to_tile && config.drag_tile_to_tile) {
-		client_drag_place_tile(gc);
-		gc->float_geom = gc->drag_tile_float_backup_geom;
+		/* On the infinite canvas, dropping away from any tile keeps the
+		 * window floating where it was released instead of pulling it back
+		 * into the layout. */
+		bool over_drop = server.drop_to_group;
+		Client *dt = server.drop_client;
+		if (!over_drop && dt && dt->mon) {
+			double x0, y0, x1, y1;
+			canvas_canvas_to_screen(dt->mon, dt->geom.x, dt->geom.y, &x0, &y0);
+			canvas_canvas_to_screen(dt->mon, dt->geom.x + dt->geom.width,
+								   dt->geom.y + dt->geom.height, &x1, &y1);
+			over_drop = server.cursor->x >= x0 && server.cursor->x <= x1 &&
+						server.cursor->y >= y0 && server.cursor->y <= y1;
+		}
+		if (over_drop || !config.canvas_free_windows ||
+			!canvas_client_is_on_canvas(gc)) {
+			client_drag_place_tile(gc);
+			gc->float_geom = gc->drag_tile_float_backup_geom;
+		} else {
+			/* The drag card is a scaled preview, not the window
+			 * geometry: restore the real size around the drop point. */
+			struct wlr_box natural = {0};
+			client_get_geometry(gc, &natural);
+			int32_t w = natural.width > 0
+							? natural.width + 2 * (int32_t)gc->bw
+							: gc->geom.width;
+			int32_t h = natural.height > 0
+							? natural.height + 2 * (int32_t)gc->bw
+							: gc->geom.height;
+			if (gc->mon) {
+				w = MANGO_MIN(w, gc->mon->m.width);
+				h = MANGO_MIN(h, gc->mon->m.height);
+			}
+			int32_t cx = gc->geom.x + gc->geom.width / 2;
+			int32_t cy = gc->geom.y + gc->geom.height / 2;
+			gc->geom.width = w;
+			gc->geom.height = h;
+			gc->geom.x = cx - w / 2;
+			gc->geom.y = cy - h / 2;
+			gc->float_geom = gc->geom;
+			resize(gc, gc->geom, (ResizeOpts){.interact = 0});
+		}
 	} else if (!border_resize || moved) {
 		apply_window_snap(gc);
 	}
+	/* Infinite Canvas: never leave a released window outside the viewport. */
+	if (gc->mon)
+		canvas_ensure_client_visible(gc->mon, gc);
 	gc->drag_to_tile = false;
 	if (server.drop_client) {
 		server.drop_client->enable_drop_area_draw = false;

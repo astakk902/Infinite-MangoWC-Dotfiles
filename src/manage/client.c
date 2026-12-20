@@ -3009,6 +3009,12 @@ void pending_kill_client(Client *c) {
 bool client_blur_uses_wallpaper(Client *c) {
 	if (!c)
 		return false;
+	/* The wallpaper-only blur caches a 1x snapshot. Under canvas zoom that
+	 * snapshot is stretched with the scene and turns into a smear, so use
+	 * the regular per-frame blur while the canvas is zoomed. */
+	if (c->mon && canvas_client_is_on_canvas(c) &&
+		canvas_zoom(c->mon) != 1.0)
+		return false;
 	return config.blur_optimized ||
 		   blur_layer_on_wallpaper(client_target_layer(c));
 }
@@ -3366,6 +3372,13 @@ void client_switch_view(const Arg *arg, bool want_animation) {
 		client_view_on_monitor(arg, want_animation, server.selected_monitor,
 							   true);
 	}
+
+	/* Infinite Canvas: the camera is stored per tag, so a tag can be left
+	 * with every window outside the viewport (e.g. after an accidental pan).
+	 * Bring the focused window back instead of showing an empty canvas. */
+	if (server.selected_monitor && server.selected_monitor->sel)
+		canvas_ensure_client_visible(server.selected_monitor,
+									 server.selected_monitor->sel);
 }
 
 void tag_client(const Arg *arg, Client *target_client) {
@@ -4431,8 +4444,17 @@ bool client_should_visible(Client *c) {
 	if (c->isminimized && !c->animation.tagouting)
 		return false;
 
-	if (c->is_clip_to_hide)
-		return false;
+	if (c->is_clip_to_hide) {
+		/* The flag is only meaningful while a tag animation is running
+		 * (or in a scroller layout, where windows live off-strip).
+		 * Outside of those it is stale: keeping it would leave the
+		 * window hidden until some unrelated event forced a repaint.
+		 * Clear it here so the next visibility update self-heals. */
+		if (ISSCROLLTILED(c) || c->animation.tagining ||
+			c->animation.tagouting)
+			return false;
+		c->is_clip_to_hide = false;
+	}
 
 	if (c->ov_card_tree)
 		return true;

@@ -60,6 +60,41 @@ double canvas_camera_y(const Monitor *m) {
 	return isfinite(y) ? y : 0.0;
 }
 
+/* Canvas zoom is a compositor-side scale: without asking for more pixels the
+ * client buffer is stretched and everything looks soft. Announce the effective
+ * scale (output scale * zoom) through fractional-scale so supporting clients
+ * re-render crisp at the zoomed size. Zooming out needs no extra pixels.
+ *
+ * The wallpaper-only blur caches a 1x snapshot of the background; under zoom
+ * that snapshot is stretched with the scene and becomes a smear, so the blur
+ * is re-synced here too (it falls back to per-frame blur while zoomed). */
+static void canvas_sync_client_scale(Monitor *m, Client *c) {
+	if (!m || !c || !m->wlr_output)
+		return;
+
+	float output_scale =
+		m->wlr_output->scale > 0 ? m->wlr_output->scale : 1.0f;
+	double zoom =
+		canvas_client_is_on_canvas(c) ? fmax(1.0, canvas_zoom(m)) : 1.0;
+	double raw_zoom =
+		canvas_client_is_on_canvas(c) ? canvas_zoom(m) : 1.0;
+	/* Zooming out minifies the buffer and softens everything no matter what.
+	 * Rendering at 2x and letting the compositor downsample is the closest
+	 * to a crisp result (supersampling). */
+	if (raw_zoom < 1.0)
+		zoom = 2.0;
+	float scale = (float)(output_scale * zoom);
+
+	if (fabsf(scale - c->canvas_applied_scale) < 0.01f)
+		return;
+	c->canvas_applied_scale = scale;
+
+	struct wlr_surface *surface = client_surface(c);
+	if (surface && !client_is_x11(c))
+		client_set_scale(surface, scale);
+	client_sync_blur_optimized(c);
+}
+
 void canvas_refresh(Monitor *m) {
 	if (!m || !m->pertag || !m->canvas_layers)
 		return;
@@ -98,6 +133,17 @@ void canvas_refresh(Monitor *m) {
 		wlr_scene_node_set_position(&tree->node,
 									follows_camera ? pan_x : 0,
 									follows_camera ? pan_y : 0);
+	}
+
+	Client *c;
+	wl_list_for_each(c, &server.clients, link) {
+		canvas_sync_client_scale(m, c);
+		/* Any camera change is a good moment to re-evaluate the scene
+		 * visibility of the windows on this canvas: a flag left behind
+		 * by an interrupted animation is cleared here instead of
+		 * keeping the window hidden until some unrelated event. */
+		if (c->mon == m && canvas_client_is_on_canvas(c))
+			client_update_visibility(c);
 	}
 }
 
@@ -164,7 +210,35 @@ void canvas_set_zoom(Monitor *m, double zoom) {
 	if (!canvas_camera_slot(m, &tag))
 		return;
 
-	m->pertag->canvas_zoom[tag] = canvas_clamp_zoom(zoom);
+	double old = canvas_clamp_zoom(m->pertag->canvas_zoom[tag]);
+	double new = canvas_clamp_zoom(zoom);
+	if (new == old)
+		return;
+
+	/* If the focused window is already lost (camera left it entirely
+	 * outside the viewport), recover it first: anchoring would otherwise
+	 * preserve its off-screen position forever. */
+	if (m->sel && canvas_client_is_on_canvas(m->sel))
+		canvas_ensure_client_visible(m, m->sel);
+
+	/* Keep the focused window at the same on-screen position while the
+	 * zoom changes. Anchoring at the viewport center pushes windows that
+	 * are not exactly centered off-screen when zooming in. */
+	if (m->sel && canvas_client_is_on_canvas(m->sel)) {
+		double origin_x = m->m.x + m->m.width / 2.0;
+		double origin_y = m->m.y + m->m.height / 2.0;
+		double cx = m->sel->geom.x + m->sel->geom.width / 2.0;
+		double cy = m->sel->geom.y + m->sel->geom.height / 2.0;
+		double camx = m->pertag->canvas_x[tag];
+		double camy = m->pertag->canvas_y[tag];
+
+		m->pertag->canvas_x[tag] =
+			(camx * old + (cx - origin_x) * (new - old)) / new;
+		m->pertag->canvas_y[tag] =
+			(camy * old + (cy - origin_y) * (new - old)) / new;
+	}
+
+	m->pertag->canvas_zoom[tag] = new;
 	canvas_refresh(m);
 }
 
@@ -185,7 +259,13 @@ void canvas_reset_camera(Monitor *m) {
 	m->pertag->canvas_x[tag] = 0.0;
 	m->pertag->canvas_y[tag] = 0.0;
 	m->pertag->canvas_zoom[tag] = 1.0;
-	canvas_refresh(m);
+
+	/* A camera reset is meant to recover a lost view: if a window is
+	 * focused, show it instead of the bare origin. */
+	if (m->sel)
+		canvas_center_client(m, m->sel);
+	else
+		canvas_refresh(m);
 }
 
 void canvas_center_client(Monitor *m, Client *c) {

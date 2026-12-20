@@ -257,6 +257,8 @@ struct Client {
 	struct wl_list wayland_scale_surfaces;
 	struct wlr_box wayland_scale_view;
 	bool wayland_scale_active;
+	/* last scale announced to the client (canvas zoom * output scale) */
+	float canvas_applied_scale;
 	/* temporarily hidden while workspace overview renders offscreen previews */
 	bool wsov_hidden;
 };

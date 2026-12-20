@@ -4,6 +4,7 @@
 #include <math.h>
 #include <scenefx/types/wlr_scene.h>
 #include <stdlib.h>
+#include <wlr/types/wlr_compositor.h>
 #include <wlr/util/addon.h>
 #include <wlr/util/box.h>
 #include <wlr/util/transform.h>
@@ -271,6 +272,22 @@ static int32_t canvas_position(int32_t value, double zoom, int32_t origin) {
 
 static void canvas_buffer_source_size(struct wlr_scene_buffer *buffer,
 									  int32_t *width, int32_t *height) {
+	struct wlr_scene_surface *scene_surface =
+		wlr_scene_surface_try_from_buffer(buffer);
+
+	if (scene_surface && scene_surface->surface &&
+		scene_surface->surface->current.width > 0 &&
+		scene_surface->surface->current.height > 0) {
+		/* Surface buffers are sized in buffer pixels. The canvas geometry
+		 * must use the surface's logical size instead: clients that ignore
+		 * fractional-scale use an integer buffer scale, and adopting the
+		 * raw pixel size as base would multiply the window size on every
+		 * scale change. */
+		*width = scene_surface->surface->current.width;
+		*height = scene_surface->surface->current.height;
+		return;
+	}
+
 	*width = buffer->WLR_PRIVATE.buffer_width;
 	*height = buffer->WLR_PRIVATE.buffer_height;
 	wlr_output_transform_coords(buffer->transform, width, height);

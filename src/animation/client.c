@@ -2137,10 +2137,22 @@ void resize(Client *c, struct wlr_box geo, ResizeOpts opts) {
 	c->need_output_flush = true;
 	c->dirty = true;
 
+	/* On the infinite canvas a floating window is not confined to the
+	 * output rectangle: the camera can pan to it anywhere. Clamping to the
+	 * monitor box would pull windows dragged far away back onto the screen. */
+	struct wlr_box canvas_unbounded = {
+		.x = -(1 << 24),
+		.y = -(1 << 24),
+		.width = 1 << 25,
+		.height = 1 << 25,
+	};
 	struct wlr_box *bbox = (opts.interact || c->isfloating || c->isfullscreen)
 							   ? &server.scene_geometry
 							   : &c->mon->w;
 	struct wlr_box clip;
+
+	if (c->isfloating && canvas_client_is_on_canvas(c))
+		bbox = &canvas_unbounded;
 
 	/* Border state can change with the visible client set during arrange, so
 	 * resolve it before geometry normalization adds the border minimum. */
@@ -2516,8 +2528,17 @@ bool client_draw_frame(Client *c) {
 		return client_set_focus_opacity(c);
 	}
 
-	if (!c->need_output_flush)
-		return client_set_focus_opacity(c) || need_next_tick;
+	if (!c->need_output_flush) {
+		if (config.animations && c->animation.running) {
+			/* A running animation must always keep ticking: if the flush
+			 * flag was cleared elsewhere it would freeze at an intermediate
+			 * position/opacity forever (window invisible until another
+			 * event forces a repaint). */
+			c->need_output_flush = true;
+		} else {
+			return client_set_focus_opacity(c) || need_next_tick;
+		}
+	}
 
 	if (config.animations && c->animation.running) {
 		need_next_tick = true;

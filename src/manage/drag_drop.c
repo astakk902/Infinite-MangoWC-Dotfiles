@@ -736,21 +736,23 @@ Client *client_drag_find_closest_tiled(Client *c) {
 	Client *tc, *closest = NULL;
 	long min_dist = LONG_MAX;
 	Monitor *cursor_mon = monitor_at_point(server.cursor->x, server.cursor->y);
+	/* Client geometry lives in canvas coordinates while the cursor is in
+	 * screen coordinates. Convert before the hit test and the distance
+	 * math, otherwise both are wrong whenever the camera is panned/zoomed. */
+	double px = server.cursor->x, py = server.cursor->y;
+	if (c && c->mon && canvas_client_is_on_canvas(c))
+		canvas_screen_to_canvas(c->mon, px, py, &px, &py);
 
 	wl_list_for_each(tc, &server.clients, link) {
 		if (tc == c || !ISTILED(tc) || !VISIBLEON(tc, cursor_mon))
 			continue;
 
-		if (server.cursor->x >= tc->geom.x &&
-			server.cursor->x < tc->geom.x + tc->geom.width &&
-			server.cursor->y >= tc->geom.y &&
-			server.cursor->y < tc->geom.y + tc->geom.height)
+		if (px >= tc->geom.x && px < tc->geom.x + tc->geom.width &&
+			py >= tc->geom.y && py < tc->geom.y + tc->geom.height)
 			return tc;
 
-		int32_t dx =
-			tc->geom.x + (int32_t)(tc->geom.width / 2) - server.cursor->x;
-		int32_t dy =
-			tc->geom.y + (int32_t)(tc->geom.height / 2) - server.cursor->y;
+		int32_t dx = tc->geom.x + (int32_t)(tc->geom.width / 2) - (int32_t)px;
+		int32_t dy = tc->geom.y + (int32_t)(tc->geom.height / 2) - (int32_t)py;
 		long dist = (long)dx * dx + (long)dy * dy;
 		if (dist < min_dist) {
 			min_dist = dist;

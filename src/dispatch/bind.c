@@ -809,6 +809,9 @@ int32_t move_window(const Arg *arg) {
 	c->iscustomsize = 1;
 	c->float_geom = c->geom;
 	resize(c, c->geom, (ResizeOpts){.interact = 0});
+	/* Infinite Canvas: moving a window far away pans the view along. */
+	if (c->mon)
+		canvas_ensure_client_visible(c->mon, c);
 	return 0;
 }
 
