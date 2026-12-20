@@ -26,6 +26,52 @@
 
 ---
 
+## Dotfiles
+
+This repository also holds the dotfiles for the rice: the Mango config, Waybar, Matugen, Foot, the Quickshell panels (control panel, app launcher, wallpaper selector and dock) and the wallpaper collection. `dots/` mirrors `$HOME`.
+
+### Where each file goes
+
+| Repo path | Install to |
+| --- | --- |
+| `dots/mango/config.conf` | `~/.config/mango/config.conf` |
+| `dots/mango/canvas.conf` | `~/.config/mango/canvas.conf` (optional, `source=` it from the main config) |
+| `dots/mango/scripts/` | `~/.config/mango/scripts/` (executable) |
+| `dots/waybar/` | `~/.config/waybar/` |
+| `dots/matugen/` | `~/.config/matugen/` |
+| `dots/foot/` | `~/.config/foot/` |
+| `dots/quickshell/` | `~/.config/quickshell/` |
+| `dots/local/bin/wallpaper` | `~/.local/bin/wallpaper` (executable) |
+| `wallpapers/` | `~/Imagens/wallpapers/` |
+
+### Restoring on another machine
+
+```sh
+git clone https://github.com/astakk902/Infinite-MangoWC-Dotfiles.git ~/Projects/mango-infinite
+cd ~/Projects/mango-infinite
+
+mkdir -p ~/.config ~/.local/bin ~/Imagens
+cp -r dots/mango dots/waybar dots/matugen dots/foot dots/quickshell ~/.config/
+install -Dm755 dots/local/bin/wallpaper ~/.local/bin/wallpaper
+cp -r wallpapers ~/Imagens/
+
+# apply the first wallpaper (also regenerates the Matugen palette)
+~/.config/mango/scripts/wallpaper.sh ~/Imagens/wallpapers/winter1.png
+```
+
+When Mango starts, `exec_once` lines in `dots/mango/config.conf` bring up Waybar and the Quickshell instances (`qs -c control-panel`, `qs -c launcher`, `qs -c wallpaper`).
+
+> Some configs contain absolute paths under `/home/qprisma` (e.g. the Waybar launcher icon and the wallpaper apply script); adjust them to your user after cloning.
+
+### Runtime dependencies
+
+Besides Mango itself (built from this repo, see [Installation](#installation)):
+
+- **Wayland basics:** `waybar`, `foot`, `fuzzel`, `quickshell`, `matugen`, `awww`, `grim`, `slurp`, `wl-clipboard`, `swaylock`, `playerctl`
+- **Hardware/status:** `brightnessctl`, `wpctl` (WirePlumber), `nmcli` (NetworkManager), `bluetoothctl` (BlueZ)
+
+---
+
 https://github.com/user-attachments/assets/bb83004a-0563-4b48-ad89-6461a9b78b1f
 
 https://github.com/user-attachments/assets/0e480a7d-b0c3-459c-97d2-96aabd58667c
