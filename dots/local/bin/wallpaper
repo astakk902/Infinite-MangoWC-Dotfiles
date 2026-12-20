@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+
+WALL_DIR="$HOME/Imagens/wallpapers"
+
+# Abre um menu para escolher a imagem (troque 'fuzzel -d' por 'rofi -dmenu' ou 'wofi --dmenu' se preferir)
+SELECTED=$(ls "$WALL_DIR" | fuzzel -d -p "Wallpaper: ")
+
+if [ -n "$SELECTED" ]; then
+    matugen image "$WALL_DIR/$SELECTED" -m light --source-color-index 0
+fi

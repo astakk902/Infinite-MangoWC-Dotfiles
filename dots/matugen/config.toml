@@ -1,0 +1,38 @@
+[config]
+[config.wallpaper]
+command = ""
+set = false
+
+# --- FOOT ---
+[templates.foot]
+input_path = "~/.config/matugen/templates/foot.ini"
+output_path = "~/.config/foot/colors.ini"
+post_hook = "pkill -SIGUSR1 foot || true"
+
+# --- ALACRITTY ---
+[templates.alacritty]
+input_path = "~/.config/matugen/templates/alacritty.toml"
+output_path = "~/.config/alacritty/colors.toml"
+
+# --- FIREFOX (via Pywalfox) ---
+[templates.firefox]
+input_path = "~/.config/matugen/templates/pywalfox.json"
+output_path = "~/.cache/wal/colors.json"
+post_hook = "pywalfox update || true"
+
+# --- ZEN BROWSER (via userChrome.css) ---
+[templates.zen]
+input_path = "~/.config/matugen/templates/zen-colors.css"
+output_path = "~/.config/zen/rh5zbcvp.Default Profile/chrome/matugen-colors.css"
+
+# --- QUICKSHELL (Seletor de Wallpapers) ---
+[templates.quickshell_wall]
+input_path = "~/.config/matugen/templates/quickshell-colors.js"
+output_path = "~/.config/quickshell/wallpaper/Colors.js"
+post_hook = "qs -c wallpaper ipc call wallpaper reload || true"
+
+# --- FOOT LIVE RELOAD (Janelas já abertas) ---
+[templates.foot_live]
+input_path = "~/.config/matugen/templates/foot-live.sh"
+output_path = "~/.cache/matugen-foot-live.sh"
+post_hook = "bash ~/.cache/matugen-foot-live.sh"

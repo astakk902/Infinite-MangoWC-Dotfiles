@@ -1,0 +1,18 @@
+/* gerado pelo matugen - páginas internas do Firefox/Zen */
+@-moz-document url-prefix(about:) {
+  :root {
+    --newtab-background-color: {{colors.surface.default.hex}};
+    --newtab-background-color-secondary: {{colors.surface_container.default.hex}};
+    --newtab-text-primary-color: {{colors.on_surface.default.hex}};
+    --newtab-primary-action-background: {{colors.primary.default.hex}};
+    --newtab-textbox-background-color: {{colors.surface_container_high.default.hex}};
+    --in-content-page-background: {{colors.surface.default.hex}};
+    --in-content-page-color: {{colors.on_surface.default.hex}};
+    --in-content-primary-button-background: {{colors.primary.default.hex}};
+    --in-content-primary-button-text-color: {{colors.on_primary.default.hex}};
+  }
+  body {
+    background-color: {{colors.surface.default.hex}} !important;
+    color: {{colors.on_surface.default.hex}} !important;
+  }
+}

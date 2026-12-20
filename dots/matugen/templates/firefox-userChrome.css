@@ -1,0 +1,65 @@
+/* gerado pelo matugen - paleta do wallpaper */
+:root {
+  --uc-bg: {{colors.surface.default.hex}};
+  --uc-bg-alt: {{colors.surface_container.default.hex}};
+  --uc-bg-high: {{colors.surface_container_high.default.hex}};
+  --uc-fg: {{colors.on_surface.default.hex}};
+  --uc-accent: {{colors.primary.default.hex}};
+  --uc-on-accent: {{colors.on_primary.default.hex}};
+  --uc-outline: {{colors.outline_variant.default.hex}};
+  --uc-error: {{colors.error.default.hex}};
+}
+
+/* barra de título, abas e ferramentas */
+#navigator-toolbox {
+  background: var(--uc-bg) !important;
+  border-bottom: 1px solid var(--uc-outline) !important;
+}
+#nav-bar, #PersonalToolbar, #TabsToolbar {
+  background: var(--uc-bg) !important;
+  box-shadow: none !important;
+}
+
+/* abas */
+#tabbrowser-tabs {
+  --tab-selected-bgcolor: var(--uc-bg-alt) !important;
+  --tab-hover-bgcolor: color-mix(in srgb, var(--uc-bg-alt) 60%, transparent) !important;
+  --tab-selected-textcolor: var(--uc-fg) !important;
+  --lwt-text-color: var(--uc-fg) !important;
+}
+.tabbrowser-tab .tab-background {
+  border-radius: 8px !important;
+}
+
+/* barra de endereço */
+#urlbar-background, #searchbar {
+  background: var(--uc-bg-alt) !important;
+  border: 1px solid var(--uc-outline) !important;
+}
+#urlbar[focused="true"] > #urlbar-background {
+  border-color: var(--uc-accent) !important;
+  outline: 1px solid var(--uc-accent) !important;
+}
+#urlbar, #searchbar {
+  color: var(--uc-fg) !important;
+}
+
+/* sidebar */
+#sidebar-box, #sidebar-header, #sidebar {
+  background: var(--uc-bg) !important;
+  color: var(--uc-fg) !important;
+}
+
+/* barra de busca da página */
+findbar {
+  background: var(--uc-bg-alt) !important;
+  color: var(--uc-fg) !important;
+  border-top: 1px solid var(--uc-outline) !important;
+}
+
+/* menus e popups */
+menupopup, panel {
+  --panel-background: var(--uc-bg-alt) !important;
+  --panel-color: var(--uc-fg) !important;
+  --panel-border-color: var(--uc-outline) !important;
+}
