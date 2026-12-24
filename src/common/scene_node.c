@@ -203,6 +203,10 @@ typedef struct CanvasNodeState {
 	struct clipped_region base_region, applied_region;
 	struct fx_corner_radii base_corners, applied_corners;
 	int32_t base_corner_radius, applied_corner_radius;
+	/* Buffer opaque regions are expressed in node-local coordinates and
+	 * must follow the canvas scale, otherwise the renderer culls the
+	 * background over areas that are actually transparent. */
+	pixman_region32_t base_opaque_region, applied_opaque_region;
 } CanvasNodeState;
 
 static const char canvas_addon_owner;
@@ -210,6 +214,8 @@ static const char canvas_addon_owner;
 static void canvas_addon_destroy(struct wlr_addon *addon) {
 	CanvasNodeState *state = wl_container_of(addon, state, addon);
 	wlr_addon_finish(addon);
+	pixman_region32_fini(&state->base_opaque_region);
+	pixman_region32_fini(&state->applied_opaque_region);
 	free(state);
 }
 
@@ -241,6 +247,8 @@ static CanvasNodeState *canvas_state_get(struct wlr_scene_node *node) {
 		return NULL;
 
 	state->zoom = 1.0;
+	pixman_region32_init(&state->base_opaque_region);
+	pixman_region32_init(&state->applied_opaque_region);
 	wlr_addon_init(&state->addon, &node->addons, &canvas_addon_owner,
 				   &canvas_addon_impl);
 	return state;
@@ -263,6 +271,27 @@ static int32_t canvas_length(int32_t value, double zoom) {
 		return 0;
 	int32_t scaled = canvas_round((double)value * zoom);
 	return scaled < 1 ? 1 : scaled;
+}
+
+static void canvas_scale_pixman_region(pixman_region32_t *dest,
+									   const pixman_region32_t *src, double zoom) {
+	pixman_region32_clear(dest);
+	if (canvas_zoom_is_identity(zoom)) {
+		pixman_region32_copy(dest, src);
+		return;
+	}
+
+	int nrects = pixman_region32_n_rects(src);
+	pixman_box32_t *rects = pixman_region32_rectangles(
+		(pixman_region32_t *)src, &nrects);
+	for (int i = 0; i < nrects; i++) {
+		int32_t x1 = canvas_round(rects[i].x1 * zoom);
+		int32_t y1 = canvas_round(rects[i].y1 * zoom);
+		int32_t x2 = canvas_round(rects[i].x2 * zoom);
+		int32_t y2 = canvas_round(rects[i].y2 * zoom);
+		if (x2 > x1 && y2 > y1)
+			pixman_region32_union_rect(dest, dest, x1, y1, x2 - x1, y2 - y1);
+	}
 }
 
 /* Absolute position of `value` (canvas coordinates) under the camera. */
@@ -359,6 +388,10 @@ static void canvas_capture_node(struct wlr_scene_node *node,
 		state->original_input = buffer->point_accepts_input;
 		state->base_filter = state->applied_filter = buffer->filter_mode;
 		state->base_corners = state->applied_corners = buffer->corners;
+		pixman_region32_copy(&state->base_opaque_region,
+							 &buffer->opaque_region);
+		pixman_region32_copy(&state->applied_opaque_region,
+							 &buffer->opaque_region);
 		break;
 	}
 	case WLR_SCENE_NODE_RECT: {
@@ -428,6 +461,10 @@ static void canvas_update_base(struct wlr_scene_node *node,
 			state->base_filter = buffer->filter_mode;
 		if (!fx_corner_radii_eq(buffer->corners, state->applied_corners))
 			state->base_corners = buffer->corners;
+		if (!pixman_region32_equal(&buffer->opaque_region,
+								   &state->applied_opaque_region))
+			pixman_region32_copy(&state->base_opaque_region,
+								 &buffer->opaque_region);
 		break;
 	}
 	case WLR_SCENE_NODE_RECT: {
@@ -564,6 +601,13 @@ static void canvas_apply_node(struct wlr_scene_node *node, double zoom,
 			buffer->point_accepts_input = canvas_buffer_point_accepts_input;
 		}
 
+		canvas_scale_pixman_region(&state->applied_opaque_region,
+								   &state->base_opaque_region, zoom);
+		if (!pixman_region32_equal(&buffer->opaque_region,
+								   &state->applied_opaque_region))
+			wlr_scene_buffer_set_opaque_region(buffer,
+											   &state->applied_opaque_region);
+
 		state->applied_corners = corners;
 		break;
 	}
@@ -683,6 +727,12 @@ static void canvas_restore_node(struct wlr_scene_node *node) {
 									state->applied_corners))
 				wlr_scene_buffer_set_corner_radii(buffer,
 												 state->base_corners);
+			if (pixman_region32_equal(&buffer->opaque_region,
+									  &state->applied_opaque_region) &&
+				!pixman_region32_equal(&state->base_opaque_region,
+									   &state->applied_opaque_region))
+				wlr_scene_buffer_set_opaque_region(buffer,
+												   &state->base_opaque_region);
 			break;
 		}
 		case WLR_SCENE_NODE_RECT: {
@@ -762,6 +812,8 @@ static void canvas_restore_node(struct wlr_scene_node *node) {
 
 	if (state) {
 		wlr_addon_finish(&state->addon);
+		pixman_region32_fini(&state->base_opaque_region);
+		pixman_region32_fini(&state->applied_opaque_region);
 		free(state);
 	}
 

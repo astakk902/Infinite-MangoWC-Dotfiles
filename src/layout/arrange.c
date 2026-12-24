@@ -1487,6 +1487,8 @@ void arrange(Monitor *m, bool want_animation, bool from_view) {
 		check_idle_inhibitor(NULL);
 	}
 
+	if (config.canvas_mode && m->canvas_wheel_active)
+		canvas_wheel_on_arrange(m);
 	printstatus(IPC_WATCH_ARRANGGE);
 	workspace_overview_layout_changed(m);
 }

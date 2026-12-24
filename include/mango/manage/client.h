@@ -148,6 +148,24 @@ struct Client {
 	struct wlr_box drag_card_source_geom;
 	double drag_card_offset_x;
 	double drag_card_offset_y;
+	/* Drag momentum: velocity gathered from pointer motion, then applied as
+	 * an inertial slide after the window is released. */
+	double drag_target_x, drag_target_y;
+	double drag_pos_x, drag_pos_y;
+	uint64_t drag_velocity_time_ms;
+	double drag_inertia_vx, drag_inertia_vy;
+	uint64_t drag_inertia_start_ms;
+	uint64_t drag_last_tick_ms;
+	uint64_t drag_last_pointer_ms;
+	bool drag_inertia_active;
+	/* Set when the infinite canvas automatically floated this window; used
+	 * to restore the normal tiling layout when toggling canvas mode. */
+	int32_t canvas_auto_free;
+	/* Canvas wheel: geometry before entering the wheel and whether the user
+	 * released this window from the wheel with CTRL+S. */
+	struct wlr_box canvas_wheel_saved_geom;
+	bool canvas_wheel_saved;
+	bool canvas_wheel_released;
 
 	struct wlr_xdg_toplevel_decoration_v1 *decoration;
 	struct wl_listener foreign_activate_request;

@@ -510,8 +510,11 @@ handle_cursor_axis(struct wl_listener *listener, void *data) {
 	is_trackpad = pointer_is_trackpad(event->pointer);
 	mods = keyboard_hard_modifiers();
 
-	/* Infinite Canvas: CTRL + scroll zooms the tag under the pointer. */
-	if (config.canvas_scroll_zoom && !server.session_locked &&
+	/* An exclusive layer surface (e.g. the wallpaper picker) owns the
+	 * scroll wheel while it is focused; do not turn the canvas wheel or
+	 * zoom behind it. */
+	if (!server.exclusive_focus &&
+		config.canvas_scroll_zoom && !server.session_locked &&
 		CLEANMASK(mods) == WLR_MODIFIER_CTRL &&
 		event->orientation == WL_POINTER_AXIS_VERTICAL_SCROLL) {
 		Monitor *mon =
@@ -527,7 +530,27 @@ handle_cursor_axis(struct wl_listener *listener, void *data) {
 		}
 	}
 
-	if (CLEANMASK(mods) == 0 && workspace_overview_handle_axis(event)) {
+	if (!server.exclusive_focus && CLEANMASK(mods) == 0 &&
+		event->orientation == WL_POINTER_AXIS_VERTICAL_SCROLL &&
+		config.canvas_mode) {
+		Monitor *wmon =
+			monitor_at_point(server.cursor->x, server.cursor->y);
+		if (wmon && canvas_wheel_is_active(wmon)) {
+			double notches = event->delta_discrete != 0
+								 ? (double)event->delta_discrete / 120.0
+								 : (double)event->delta / 60.0;
+			wmon->canvas_wheel_scroll_accum += notches;
+			if (fabs(wmon->canvas_wheel_scroll_accum) >= 0.5) {
+				int32_t dir = wmon->canvas_wheel_scroll_accum < 0 ? 1 : -1;
+				wmon->canvas_wheel_scroll_accum = 0.0;
+				canvas_wheel_scroll(wmon, dir);
+			}
+			return;
+		}
+	}
+
+	if (!server.exclusive_focus && CLEANMASK(mods) == 0 &&
+		workspace_overview_handle_axis(event)) {
 		return;
 	}
 
@@ -1211,39 +1234,13 @@ bool pointer_begin_move_resize(Client *gc, uint32_t mode, double x, double y,
 	return true;
 }
 
-void pointer_end_grab_client(bool follow_pointer) {
-	Client *gc = server.grab_client;
-	Monitor *target_mon = NULL;
-	bool moved;
-	bool border_resize;
-
-	if (!gc || server.session_locked || server.cursor_mode == CurNormal ||
-		server.cursor_mode == CurPressed)
+void pointer_finish_released_move(Client *gc, Monitor *target_mon) {
+	if (!gc)
 		return;
-
-	moved = server.cursor->x != server.grab_pointer_x ||
-			server.cursor->y != server.grab_pointer_y;
-	if (server.cursor_mode == CurMove)
-		client_drag_card_finish(gc);
-	/* A plain click on a resize border must not snap the window; every other
-	 * grab keeps snapping as before, even when the pointer never moved. */
-	border_resize = server.grab_is_border_resize;
-	server.grab_is_border_resize = false;
-
-	server.cursor_mode = CurNormal;
-	/* Clear the pointer focus, this way if the cursor is over a surface
-	 * we will send an enter event after which the client will provide
-	 * us a cursor surface */
-	mango_seat_pointer_clear_focus(server.seat);
-	pointer_process_motion(0, NULL, 0, 0, 0, 0);
 	/* Drop the window off on its new monitor */
 	if (gc == server.selected_monitor->sel) {
 		server.selected_monitor->sel = NULL;
 	}
-	target_mon = follow_pointer
-					 ? monitor_at_point(server.cursor->x, server.cursor->y)
-					 : monitor_at_point(gc->geom.x + gc->geom.width / 2,
-										gc->geom.y + gc->geom.height / 2);
 	if (!target_mon)
 		target_mon = gc->mon;
 	set_selected_monitor(target_mon);
@@ -1303,18 +1300,57 @@ void pointer_end_grab_client(bool follow_pointer) {
 			gc->float_geom = gc->geom;
 			resize(gc, gc->geom, (ResizeOpts){.interact = 0});
 		}
-	} else if (!border_resize || moved) {
-		apply_window_snap(gc);
+	} else {
+		bool moved = server.cursor->x != server.grab_pointer_x ||
+					 server.cursor->y != server.grab_pointer_y;
+		bool border_resize = server.grab_is_border_resize;
+		if (!border_resize || moved)
+			apply_window_snap(gc);
 	}
-	/* Infinite Canvas: never leave a released window outside the viewport. */
-	if (gc->mon)
-		canvas_ensure_client_visible(gc->mon, gc);
+	/* Do not recenter the camera on the released window: throwing a card
+	 * should leave the view where the user was looking. The window itself
+	 * stays where it was dropped (canvas coordinates follow the camera). */
 	gc->drag_to_tile = false;
 	if (server.drop_client) {
 		server.drop_client->enable_drop_area_draw = false;
 		client_set_drop_area(server.drop_client);
 		server.drop_client = NULL;
 	}
+}
+
+void pointer_end_grab_client(bool follow_pointer) {
+	Client *gc = server.grab_client;
+
+	if (!gc || server.session_locked || server.cursor_mode == CurNormal ||
+		server.cursor_mode == CurPressed)
+		return;
+
+	if (server.cursor_mode == CurMove) {
+		if (client_drag_inertia_start(gc)) {
+			/* The grab ends now, but the card keeps gliding; the final
+			 * placement runs when the inertia slide stops. */
+			server.cursor_mode = CurNormal;
+			server.grab_is_border_resize = false;
+			server.grab_client = NULL;
+			server.grab_button = 0;
+			server.start_drag_window = false;
+			mango_seat_pointer_clear_focus(server.seat);
+			pointer_process_motion(0, NULL, 0, 0, 0, 0);
+			return;
+		}
+		client_drag_card_finish(gc);
+	}
+	server.grab_is_border_resize = false;
+	server.cursor_mode = CurNormal;
+	/* Clear the pointer focus, this way if the cursor is over a surface
+	 * we will send an enter event after which the client will provide
+	 * us a cursor surface */
+	mango_seat_pointer_clear_focus(server.seat);
+	pointer_process_motion(0, NULL, 0, 0, 0, 0);
+	Monitor *target = follow_pointer
+						  ? monitor_at_point(server.cursor->x, server.cursor->y)
+						  : NULL;
+	pointer_finish_released_move(gc, target);
 }
 
 void pointer_process_motion(uint32_t time, struct wlr_input_device *device,
@@ -1820,6 +1856,8 @@ bool pointer_process_button_press(struct wlr_pointer_button_event *event) {
 		 * CurResize with CurPressed. */
 		if (server.cursor_mode == CurMove || server.cursor_mode == CurResize)
 			return true;
+		client_drag_inertia_stop_all();
+		canvas_stop_inertia();
 		server.cursor_mode = CurPressed;
 		wsov_layer_hit = pointer_wsov_direct_layer_at(
 			server.cursor->x, server.cursor->y, &wsov_layer_surface,

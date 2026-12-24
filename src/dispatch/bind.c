@@ -1879,6 +1879,10 @@ int32_t toggle_floating(const Arg *arg) {
 	if (!sel)
 		return 0;
 
+	/* A manual floating toggle takes the window out of the canvas' automatic
+	 * floating/free management. */
+	sel->canvas_auto_free = 0;
+
 	bool isfloating = sel->isfloating;
 
 	if ((sel->isfullscreen || sel->ismaximizescreen)) {
@@ -2914,5 +2918,89 @@ int32_t canvas_center(const Arg *arg) {
 		canvas_center_client(m, m->sel);
 	else
 		canvas_reset_camera(m);
+	return 0;
+}
+
+int32_t toggle_canvas(const Arg *arg) {
+	(void)arg;
+	canvas_set_mode(!config.canvas_mode);
+	return 0;
+}
+
+int32_t toggle_canvas_wheel(const Arg *arg) {
+	(void)arg;
+	Monitor *m = server.selected_monitor;
+	if (!m || !config.canvas_mode)
+		return 0;
+	canvas_wheel_toggle(m);
+	return 0;
+}
+
+int32_t canvas_wheel_release_action(const Arg *arg) {
+	Monitor *m = server.selected_monitor;
+	if (!m || !config.canvas_mode || !canvas_wheel_is_active(m))
+		return 0;
+	Client *c = arg->tc ? arg->tc : m->sel;
+	if (c)
+		canvas_wheel_release(m, c);
+	return 0;
+}
+
+static bool focus_cycle_candidate(Client *c, Monitor *m, Client *current) {
+	if (!c || c == current || !m || c->mon != m || c->iskilling)
+		return false;
+	if (!VISIBLEON(c, m) || !client_surface(c) ||
+		!client_surface(c)->mapped)
+		return false;
+	if (client_is_unmanaged(c) || client_is_x11_popup(c))
+		return false;
+	return true;
+}
+
+/* Ctrl+F: walk every open window once per press, wrapping around. */
+int32_t focus_cycle(const Arg *arg) {
+	Monitor *m = server.selected_monitor;
+	if (!m)
+		return 0;
+
+	Client *cur = arg->tc ? arg->tc : m->sel;
+	Client *next = NULL;
+	Client *c;
+	bool after = !cur;
+
+	/* Use the stable client list (focus_stack is MRU, so walking it would
+	 * bounce between the last two windows instead of cycling all of them). */
+	wl_list_for_each(c, &server.clients, link) {
+		if (c == cur)
+			after = true;
+		if (after && focus_cycle_candidate(c, m, cur)) {
+			next = c;
+			break;
+		}
+	}
+	if (!next) {
+		wl_list_for_each(c, &server.clients, link) {
+			if (focus_cycle_candidate(c, m, cur)) {
+				next = c;
+				break;
+			}
+		}
+	}
+	if (!next) {
+		/* Only the current window (or none to cycle to): still make
+		 * Ctrl+F useful by focusing and bringing it back into view,
+		 * instead of doing nothing and "losing" it on the canvas. */
+		if (cur && m && cur->mon == m && cur->scene &&
+			client_surface(cur) && client_surface(cur)->mapped) {
+			client_focus(cur, 1);
+			if (config.canvas_mode)
+				canvas_center_client_animated(m, cur);
+		}
+		return 0;
+	}
+
+	client_focus(next, 1);
+	if (config.canvas_mode && next->mon)
+		canvas_center_client_animated(next->mon, next);
 	return 0;
 }

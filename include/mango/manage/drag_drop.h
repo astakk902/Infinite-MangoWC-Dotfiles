@@ -15,6 +15,9 @@ void client_drag_card_layout(Client *c);
 
 bool client_drag_begin(Client *c, double x, double y);
 void client_drag_motion(Client *c, double x, double y, bool wsov_drop_target);
+bool client_drag_inertia_start(Client *c);
+void client_drag_inertia_stop_all(void);
+bool client_drag_tick(void);
 void client_drag_motion_wsov(double x, double y);
 bool client_drag_finish_on_group(Client *c, double x, double y);
 void client_drag_update_wsov_drop_area(Client *c, double x, double y);

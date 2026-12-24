@@ -5,6 +5,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 
 #include <wlr/util/log.h>
 
@@ -250,4 +253,17 @@ void wl_list_safe_reinsert_next(struct wl_list *l1, struct wl_list *l2) {
 	wl_list_remove(l2);
 	wl_list_init(l2);
 	wl_list_insert(l1, l2);
+}
+
+void mango_heap_trim(void) {
+#ifdef __GLIBC__
+	static uint32_t last_ms;
+	uint32_t now = get_now_in_ms();
+	if (last_ms && now - last_ms < 1000)
+		return;
+	last_ms = now;
+	malloc_trim(0);
+#else
+	(void)0;
+#endif
 }

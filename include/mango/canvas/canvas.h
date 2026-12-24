@@ -38,9 +38,16 @@ double canvas_camera_y(const Monitor *m);
 void canvas_pan(Monitor *m, double dx, double dy);
 void canvas_zoom_by(Monitor *m, double factor);
 void canvas_set_zoom(Monitor *m, double zoom);
+void canvas_zoom_to(Monitor *m, double zoom, double anchor_sx,
+					double anchor_sy);
 void canvas_reset_zoom(Monitor *m);
 void canvas_reset_camera(Monitor *m);
 void canvas_center_client(Monitor *m, Client *c);
+void canvas_center_client_animated(Monitor *m, Client *c);
+void canvas_stop_inertia(void);
+
+/* Toggle between the infinite canvas and the normal static tiling layout. */
+void canvas_set_mode(int32_t enabled);
 
 /* Center the camera on `c` when it mapped outside the current viewport. */
 void canvas_ensure_client_visible(Monitor *m, Client *c);
@@ -68,6 +75,14 @@ bool canvas_tree_is_canvas(const Monitor *m, const struct wlr_scene_tree *tree);
 
 /* True while the client's scene tree follows the camera. */
 bool canvas_client_is_on_canvas(const Client *c);
+
+/* App-group wheel layout (SUPER+M toggles it while on the infinite canvas). */
+bool canvas_wheel_is_active(const Monitor *m);
+void canvas_wheel_toggle(Monitor *m);
+void canvas_wheel_scroll(Monitor *m, int32_t dir);
+void canvas_wheel_release(Monitor *m, Client *c);
+void canvas_wheel_on_arrange(Monitor *m);
+void canvas_wheel_reset(Monitor *m);
 
 /* Pointer drag over empty canvas. */
 bool canvas_begin_drag(Monitor *m);

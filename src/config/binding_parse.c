@@ -559,6 +559,14 @@ FuncType parse_func_name(char *func_name, Arg *arg, char *arg_value,
 		(*arg).i = parse_direction(arg_value);
 	} else if (strcmp(func_name, "canvascenterclient") == 0) {
 		func = canvas_center;
+	} else if (strcmp(func_name, "togglecanvas") == 0) {
+		func = toggle_canvas;
+	} else if (strcmp(func_name, "canvaswheel") == 0) {
+		func = toggle_canvas_wheel;
+	} else if (strcmp(func_name, "canvaswheelrelease") == 0) {
+		func = canvas_wheel_release_action;
+	} else if (strcmp(func_name, "focuscycle") == 0) {
+		func = focus_cycle;
 	} else if (strcmp(func_name, "zoom") == 0) {
 		func = zoom;
 	} else if (strcmp(func_name, "exchange_client") == 0) {

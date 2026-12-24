@@ -1,6 +1,7 @@
 #include "mango/manage/layer.h"
 #include "mango/animation/common.h"
 #include "mango/animation/layer.h"
+#include "mango/canvas/canvas.h"
 #include "mango/common/log.h"
 #include "mango/common/scene_node.h"
 #include "mango/common/server.h"
@@ -12,6 +13,7 @@
 #include "mango/manage/client.h"
 #include "mango/manage/monitor.h"
 #include "mango/workspace_overview/workspace_overview.h"
+#include <math.h>
 #include <scenefx/types/wlr_scene.h>
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_layer_shell_v1.h>
@@ -20,6 +22,15 @@
 
 /* Maps the wlr_layer_shell layer enum to scene layers. */
 static const int32_t layermap[] = {LyrBg, LyrBottom, LyrTop, LyrSpecialOverlay};
+
+/* The wallpaper (background layer) lives in canvas space; every other layer
+ * stays anchored to the output. */
+static struct wlr_scene_tree *layer_scene_tree(LayerSurface *l, int32_t layer) {
+	if (l && l->mon && l->mon->canvas_layers &&
+		layer == ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND)
+		return l->mon->canvas_layers[LyrBg];
+	return server.layers[layermap[layer]];
+}
 
 void arrange_layer(Monitor *m, struct wl_list *list,
 				   struct wlr_box *usable_area, int32_t exclusive) {
@@ -284,7 +295,7 @@ void handle_layer_surface_commit(struct wl_listener *listener, void *data) {
 	LayerSurface *l = wl_container_of(listener, l, surface_commit);
 	struct wlr_layer_surface_v1 *layer_surface = l->layer_surface;
 	struct wlr_scene_tree *scene_layer =
-		server.layers[layermap[layer_surface->current.layer]];
+		layer_scene_tree(l, layer_surface->current.layer);
 	struct wlr_layer_surface_v1_state old_state;
 	struct wlr_box box = l->geom;
 	bool mapped_changed = l->mapped != layer_surface->surface->mapped;
@@ -437,6 +448,29 @@ bool popup_unconstrain(Popup *popup) {
 		constraint_box.y = usable.y - ly;
 		constraint_box.width = usable.width;
 		constraint_box.height = usable.height;
+	} else if (c->mon && config.canvas_mode &&
+			   canvas_client_is_on_canvas(c)) {
+		/* The unconstrain box is in the root surface coordinate space,
+		 * which the canvas transform scales and moves. Convert the usable
+		 * screen area back into that space, otherwise popups are pushed
+		 * away from their (potentially panned/zoomed) parent window. */
+		struct wlr_box geo = c->surface.xdg->current.geometry;
+		double ref_canvas_x = c->geom.x + c->bw - geo.x;
+		double ref_canvas_y = c->geom.y + c->bw - geo.y;
+		double ref_screen_x = ref_canvas_x;
+		double ref_screen_y = ref_canvas_y;
+		canvas_canvas_to_screen(c->mon, ref_canvas_x, ref_canvas_y,
+								&ref_screen_x, &ref_screen_y);
+		double zoom = canvas_zoom(c->mon);
+		if (!isfinite(zoom) || zoom <= 0.0)
+			zoom = 1.0;
+		constraint_box.x =
+			(int32_t)lround((usable.x - ref_screen_x) / zoom);
+		constraint_box.y =
+			(int32_t)lround((usable.y - ref_screen_y) / zoom);
+		constraint_box.width = MANGO_MAX(1, (int32_t)lround(usable.width / zoom));
+		constraint_box.height =
+			MANGO_MAX(1, (int32_t)lround(usable.height / zoom));
 	} else {
 		constraint_box.x =
 			usable.x - (c->geom.x + c->bw - c->surface.xdg->current.geometry.x);
@@ -497,6 +531,16 @@ void handle_popup_commit(struct wl_listener *listener, void *data) {
 
 	popup->wlr_popup = wlr_popup;
 
+	{
+		Client *pc = NULL;
+		LayerSurface *pl = NULL;
+		if (toplevel_from_wlr_surface(wlr_popup->base->surface, &pc, &pl) ==
+				XDGShell &&
+			pc && pc->canvas_applied_scale > 0.0f && !client_is_x11(pc))
+			client_set_scale(wlr_popup->base->surface,
+							 pc->canvas_applied_scale);
+	}
+
 	should_destroy = popup_unconstrain(popup);
 
 cleanup_popup_commit:
@@ -537,8 +581,6 @@ void handle_new_layer_surface(struct wl_listener *listener, void *data) {
 	struct wlr_layer_surface_v1 *layer_surface = data;
 	LayerSurface *l = NULL;
 	struct wlr_surface *surface = layer_surface->surface;
-	struct wlr_scene_tree *scene_layer =
-		server.layers[layermap[layer_surface->pending.layer]];
 
 	if (!layer_surface->output &&
 		!(layer_surface->output = server.selected_monitor
@@ -556,6 +598,8 @@ void handle_new_layer_surface(struct wl_listener *listener, void *data) {
 
 	l->layer_surface = layer_surface;
 	l->mon = layer_surface->output->data;
+	struct wlr_scene_tree *scene_layer =
+		layer_scene_tree(l, layer_surface->pending.layer);
 	l->scene_layer =
 		wlr_scene_layer_surface_v1_create(scene_layer, layer_surface);
 	l->scene = l->scene_layer->tree;
@@ -576,7 +620,6 @@ void handle_new_layer_surface(struct wl_listener *listener, void *data) {
 
 	LISTEN(&l->scene->node.events.destroy, &l->destroy,
 		   handle_layer_node_destroy);
-
 	wl_list_insert(&l->mon->layers[layer_surface->pending.layer], &l->link);
 }
 

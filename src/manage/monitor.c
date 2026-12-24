@@ -22,6 +22,7 @@
 #include "mango/layout/scroll.h"
 #include "mango/layout/tag_ratio.h"
 #include "mango/manage/client.h"
+#include "mango/manage/drag_drop.h"
 #include "mango/manage/layer.h"
 #include "mango/manage/misc.h"
 #include "mango/manage/tab.h"
@@ -1454,6 +1455,8 @@ void handle_output_frame(struct wl_listener *listener, void *data) {
 			client_is_rendered_on_mon(c, m))
 			resizing_on_this_mon = true;
 	}
+	/* Drag-card follow/inertia is time based and needs a frame each tick. */
+	need_more_frames = client_drag_tick() || need_more_frames;
 	if (!config.animations && !server.grab_client && !need_more_frames &&
 		resizing_on_this_mon && !resize_ignore_skip_frame) {
 		monitor_check_skip_frame_timeout(m);

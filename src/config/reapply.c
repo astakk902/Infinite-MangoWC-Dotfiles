@@ -11,6 +11,7 @@
 #include <strings.h>
 
 #include "mango/animation/common.h"
+#include "mango/canvas/canvas.h"
 #include "mango/common/input-event-codes.h"
 #include "mango/common/log.h"
 #include "mango/common/server.h"
@@ -145,6 +146,7 @@ void reapply_property(void) {
 					apply_fixed_rule_properties(c, r);
 				}
 			}
+			client_update_border_color(c);
 		}
 	}
 }
@@ -559,7 +561,18 @@ void reset_tag(int old_tag_num) {
 
 int32_t reload_config(const Arg *arg) {
 	int old_tag_num = config.tag_num;
+	/* Ctrl+M toggles the runtime canvas mode without editing the config
+	 * file. Preserve it across reloads (e.g. matugen changing colors) unless
+	 * the configuration explicitly sets canvas_mode. */
+	int32_t old_canvas_mode = config.canvas_mode;
 	parse_config();
+	if (!config.canvas_mode_explicit) {
+		config.canvas_mode = old_canvas_mode;
+	} else if (config.canvas_mode != old_canvas_mode) {
+		int32_t want_canvas = config.canvas_mode;
+		config.canvas_mode = old_canvas_mode;
+		canvas_set_mode(want_canvas);
+	}
 	reset_tag(old_tag_num);
 	reset_option();
 	workspace_overview_reload();

@@ -34,6 +34,10 @@ struct Monitor {
 	struct wlr_output *wlr_output;
 	struct wlr_scene_output *scene_output;
 	struct wlr_scene_tree **canvas_layers;
+	/* Canvas wheel layout (SUPER+M): app groups arranged around a wheel. */
+	bool canvas_wheel_active;
+	int32_t canvas_wheel_side;
+	double canvas_wheel_scroll_accum;
 	struct wlr_output_state pending;
 	struct wl_listener frame;
 	struct wl_listener destroy;
@@ -70,9 +74,36 @@ struct Monitor {
 	int32_t isoverview;
 	bool is_ws_overview;
 	bool canvas_dragging;
-	double canvas_drag_screen_x;
-	double canvas_drag_screen_y;
+	uint64_t canvas_drag_last_ms;
+	double canvas_drag_total_x, canvas_drag_total_y;
+	double canvas_drag_pending_x, canvas_drag_pending_y;
+	bool canvas_drag_moved;
+	uint64_t canvas_drag_last_motion_ms;
+	/* Inertial glide after releasing a canvas pan. */
+	bool canvas_inertia_active;
+	double canvas_inertia_vx, canvas_inertia_vy;
+	double canvas_inertia_peak_vx, canvas_inertia_peak_vy;
+	uint64_t canvas_inertia_last_ms;
+	uint64_t canvas_inertia_start_ms;
 	uint32_t canvas_spawn_index;
+	/* Camera values last applied to the scene, used to force a full
+	 * repaint whenever the canvas camera changes. */
+	bool canvas_camera_valid;
+	double canvas_camera_zoom;
+	double canvas_camera_x;
+	double canvas_camera_y;
+	/* Animated zoom (smooth camera interpolation, anchored at a point). */
+	bool canvas_anim_active;
+	bool canvas_anim_pan_only;
+	uint32_t canvas_anim_tag;
+	uint64_t canvas_anim_start_ms;
+	uint32_t canvas_anim_duration_ms;
+	double canvas_anim_from_zoom, canvas_anim_to_zoom;
+	double canvas_anim_from_x, canvas_anim_from_y;
+	double canvas_anim_to_x, canvas_anim_to_y;
+	double canvas_anim_anchor_x, canvas_anim_anchor_y;
+	double canvas_anim_scale_hold;
+	/* Keeps the client's source buffer sharp while zoom and pan animate. */
 	bool overview_input_blocked;
 	struct wsov_state *workspace_overview;
 	WorkspaceOverviewScope workspace_overview_scope;

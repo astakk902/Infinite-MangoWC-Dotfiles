@@ -1292,14 +1292,50 @@ static void wayland_scene_tree_reset_filter(struct wlr_scene_tree *tree) {
 	}
 }
 
+/* Leaves the manual wayland-scale mode, restoring the input handlers and the
+ * buffer geometry the surfaces had before it. The manual mode writes a cropped
+ * source box onto every buffer it touches; if it is only switched off (as the
+ * old code did) the crop stays forever on surfaces that stop committing, and
+ * the canvas then scales the cropped content. */
+static void client_deactivate_wayland_scale(Client *c) {
+	if (!c)
+		return;
+	bool was_active = c->wayland_scale_active;
+	c->wayland_scale_active = false;
+	c->wayland_scale_view = (struct wlr_box){0};
+	struct wayland_scale_surface *state;
+	wl_list_for_each(state, &c->wayland_scale_surfaces, link) {
+		if (!state->buffer)
+			continue;
+		state->buffer->point_accepts_input = state->original_point_accepts_input;
+		state->input_scaled = false;
+		if (was_active) {
+			/* Back to wlroots-managed geometry: full source box, no
+			 * explicit destination size, visible again. */
+			wlr_scene_buffer_set_source_box(state->buffer, NULL);
+			wlr_scene_buffer_set_dest_size(state->buffer, 0, 0);
+			wlr_scene_node_set_enabled(&state->buffer->node, true);
+		}
+	}
+	if (was_active && c->scene_surface)
+		wayland_scene_tree_reset_filter(c->scene_surface);
+}
+
 static void client_set_surface_clip(Client *c, const struct wlr_box *clip) {
+	if (!clip) {
+		if (wlr_box_empty(&c->surface_clip))
+			return;
+		wlr_scene_subsurface_tree_set_clip(&c->scene_surface->node, NULL);
+		c->surface_clip = (struct wlr_box){0};
+		return;
+	}
 	if (!client_clip_source_boxes_valid(c, clip))
 		return;
-	if (clip && !wlr_box_empty(clip) && wlr_box_equal(&c->surface_clip, clip))
+	if (!wlr_box_empty(clip) && wlr_box_equal(&c->surface_clip, clip))
 		return;
 
 	wlr_scene_subsurface_tree_set_clip(&c->scene_surface->node, clip);
-	c->surface_clip = clip ? *clip : (struct wlr_box){0};
+	c->surface_clip = *clip;
 }
 
 static bool client_wayland_scale_data(Client *c, const struct wlr_box *view,
@@ -1370,6 +1406,22 @@ static void client_update_wayland_clip(Client *c, const struct wlr_box *clip) {
 		return;
 
 	struct wlr_box geometry = c->surface.xdg->geometry;
+	/*
+	 * Infinite Canvas: the canvas transform already scales this subtree to
+	 * the camera zoom. `clip` is the on-screen box, but wlroots interprets it
+	 * in surface-local coordinates, so applying it crops the buffer to that
+	 * box and paints the visible corner at 1:1 instead of scaling it. The
+	 * output viewport clips anything outside the monitor, so canvas clients
+	 * need no surface clip at all.
+	 */
+	if (canvas_client_is_on_canvas(c)) {
+		bool was_active = c->wayland_scale_active;
+		client_deactivate_wayland_scale(c);
+		if (was_active)
+			wlr_scene_subsurface_tree_set_clip(&c->scene_surface->node, NULL);
+		client_set_surface_clip(c, NULL);
+		return;
+	}
 	int32_t current_w = c->animation.current.width - 2 * (int32_t)c->bw;
 	int32_t current_h = c->animation.current.height - 2 * (int32_t)c->bw;
 	int32_t inner_w = c->geom.width - 2 * (int32_t)c->bw;
@@ -1381,11 +1433,7 @@ static void client_update_wayland_clip(Client *c, const struct wlr_box *clip) {
 					 (clip->width != inner_w || clip->height != inner_h);
 
 	if (!zoom_like) {
-		bool was_active = c->wayland_scale_active;
-		c->wayland_scale_active = false;
-		c->wayland_scale_view = (struct wlr_box){0};
-		if (was_active)
-			wayland_scene_tree_reset_filter(c->scene_surface);
+		client_deactivate_wayland_scale(c);
 		client_set_surface_clip(c, clip);
 		return;
 	}

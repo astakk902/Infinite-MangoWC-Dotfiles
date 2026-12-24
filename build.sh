@@ -12,6 +12,10 @@
 # the development packages can build this compositor.
 set -euo pipefail
 
+# Work relative to the repository, no matter where the script is called from.
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
+
 PREFIX="/usr/local"
 BUILD_DIR="build"
 DO_INSTALL=0

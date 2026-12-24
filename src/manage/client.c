@@ -419,9 +419,21 @@ static void client_notify_fullscreen(Client *c, int32_t fullscreen) {
 	wlr_xdg_toplevel_set_fullscreen(c->surface.xdg->toplevel, fullscreen);
 }
 
+static void client_set_scale_surface(struct wlr_surface *surface, int sx, int sy,
+									 void *data) {
+	(void)sx;
+	(void)sy;
+	float scale = *(const float *)data;
+	wlr_fractional_scale_v1_notify_scale(surface, scale);
+	wlr_surface_set_preferred_buffer_scale(surface, (int32_t)ceilf(scale));
+}
+
 void client_set_scale(struct wlr_surface *s, float scale) {
-	wlr_fractional_scale_v1_notify_scale(s, scale);
-	wlr_surface_set_preferred_buffer_scale(s, (int32_t)ceilf(scale));
+	if (!s || !isfinite(scale) || scale <= 0.0f)
+		return;
+	/* Subsuraces and popups have their own buffer scale; notify the whole
+	 * surface tree so windows and their menus stay crisp at canvas zoom. */
+	wlr_surface_for_each_surface(s, client_set_scale_surface, &scale);
 }
 
 /*
@@ -1889,13 +1901,19 @@ void client_set_rules(Client *c, Monitor **rule_mon, uint32_t *rule_tags) {
 	}
 
 	/*
-	if there is a new non-floating window in the current tag, the fullscreen
-	window in the current tag will exit fullscreen and participate in tiling
+	 * A new window that will take over the screen makes the fullscreen window
+	 * in the current tag exit fullscreen (it would otherwise be drawn below).
+	 * This used to apply only to tiled windows; floating dialogs such as file
+	 * choosers were left hidden behind the fullscreen client. Silent floating
+	 * windows (notifications, helper windows) still do not disturb it.
 	 */
+	bool incoming_takes_over =
+		!c->isoverlay &&
+		(!c->isfloating || !c->isopensilent || client_get_parent(c) != NULL);
 	wl_list_for_each(fc, &server.clients,
 					 link) if (fc && fc != c && c->tags & fc->tags && c->mon &&
 							   VISIBLEON(fc, c->mon) && ISFULLSCREEN(fc) &&
-							   !c->isfloating) {
+							   incoming_takes_over) {
 		clear_fullscreen_flag(fc);
 		arrange(c->mon, false, false);
 	}
@@ -2884,6 +2902,7 @@ void handle_client_destroy(struct wl_listener *listener, void *data) {
 	pointer_client_destroyed(c);
 	client_tag_states_remove(c);
 	free(c);
+	mango_heap_trim();
 }
 
 void handle_client_request_fullscreen(struct wl_listener *listener,

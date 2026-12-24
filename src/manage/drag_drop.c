@@ -21,6 +21,7 @@
 #include <scenefx/types/wlr_scene.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <time.h>
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_subcompositor.h>
@@ -229,8 +230,10 @@ bool client_drag_begin(Client *c, double x, double y) {
 	}
 	if (!client_drag_card_begin(c, &card_geometry))
 		card_geometry = screen_geometry;
-	else
-		c->drag_card_source_geom = screen_geometry;
+	/* The card is scaled against the canvas-space geometry; using the
+	 * already zoomed screen box here would cancel the zoom and make the
+	 * dragged window suddenly change size (larger text when zoomed out). */
+	c->drag_card_source_geom = c->geom;
 
 	c->drag_card_offset_x = screen_x - card_geometry.x;
 	c->drag_card_offset_y = screen_y - card_geometry.y;
@@ -396,6 +399,13 @@ bool client_drag_card_begin(Client *c, const struct wlr_box *geometry) {
 	c->drag_card_tree = tree;
 	c->drag_card_source_geom = c->geom;
 	c->drag_card_geom = *geometry;
+	c->drag_target_x = c->drag_pos_x = geometry->x;
+	c->drag_target_y = c->drag_pos_y = geometry->y;
+	c->drag_inertia_vx = 0.0;
+	c->drag_inertia_vy = 0.0;
+	c->drag_inertia_active = false;
+	c->drag_last_tick_ms = 0;
+	c->drag_last_pointer_ms = 0;
 	wl_list_init(&c->drag_card_surfaces);
 
 	c->drag_card_effects = wsov_live_effects_create(tree, c);
@@ -432,6 +442,189 @@ void client_drag_card_update(Client *c, const struct wlr_box *geometry) {
 	c->need_output_flush = false;
 	client_drag_card_layout(c);
 	request_fresh_all_monitors();
+}
+
+static uint64_t drag_now_ms(void) {
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (uint64_t)now.tv_sec * 1000 + (uint64_t)now.tv_nsec / 1000000;
+}
+
+static void drag_card_set_position(Client *c, double x, double y) {
+	if (!c || !c->drag_card_tree)
+		return;
+	c->drag_pos_x = x;
+	c->drag_pos_y = y;
+
+	struct wlr_box geometry = c->drag_card_geom;
+	geometry.x = (int32_t)lround(x);
+	geometry.y = (int32_t)lround(y);
+	if (geometry.x == c->drag_card_geom.x &&
+		geometry.y == c->drag_card_geom.y)
+		return;
+	client_drag_card_update(c, &geometry);
+}
+
+bool client_drag_inertia_start(Client *c) {
+	if (!c || !c->drag_card_tree)
+		return false;
+
+	uint64_t release_now = drag_now_ms();
+	/* Only glide if the window was still being dragged when released. A
+	 * pause before letting go means the user placed it intentionally. */
+	bool moving_at_release = c->drag_last_pointer_ms &&
+							 release_now - c->drag_last_pointer_ms <= 100;
+	double speed = hypot(c->drag_inertia_vx, c->drag_inertia_vy);
+	if (!moving_at_release) {
+		c->drag_inertia_vx = c->drag_inertia_vy = 0.0;
+		speed = 0.0;
+	}
+	/* Very fast flicks would fly across the whole canvas: cap the launch
+	 * speed while keeping the direction. */
+	const double max_speed = 3600.0;
+	if (speed > max_speed) {
+		double scale = max_speed / speed;
+		c->drag_inertia_vx *= scale;
+		c->drag_inertia_vy *= scale;
+		speed = max_speed;
+	}
+	/* Below this the window just settles where the pointer left it. */
+	if (speed < 90.0) {
+		drag_card_set_position(c, c->drag_target_x, c->drag_target_y);
+		c->drag_inertia_vx = c->drag_inertia_vy = 0.0;
+		return false;
+	}
+
+	uint64_t now = drag_now_ms();
+	c->drag_inertia_active = true;
+	c->drag_inertia_start_ms = now;
+	c->drag_last_tick_ms = now;
+	request_fresh_all_monitors();
+	return true;
+}
+
+/* A new click cancels any card still gliding, landing it where it is now
+ * instead of letting the old drop steal focus from the new interaction. */
+void client_drag_inertia_stop_all(void) {
+	Client *c, *tmp;
+	bool stopped = false;
+	wl_list_for_each_safe(c, tmp, &server.clients, link) {
+		if (!c->drag_inertia_active)
+			continue;
+		c->drag_inertia_active = false;
+		c->drag_inertia_vx = 0.0;
+		c->drag_inertia_vy = 0.0;
+		if (c->drag_card_tree)
+			client_drag_card_finish(c);
+		stopped = true;
+	}
+	if (stopped)
+		mango_heap_trim();
+	request_fresh_all_monitors();
+}
+
+/* Per-frame update for the drag card: lagging follow while grabbed and the
+ * inertial slide after release. Returns true while another frame is needed. */
+bool client_drag_tick(void) {
+	bool active = false;
+	uint64_t now = drag_now_ms();
+	Client *c, *tmp;
+
+	wl_list_for_each_safe(c, tmp, &server.clients, link) {
+		if (c->drag_inertia_active) {
+			if (!c->drag_card_tree || c->iskilling) {
+				c->drag_inertia_active = false;
+				continue;
+			}
+			double dt = c->drag_last_tick_ms
+							? (double)(now - c->drag_last_tick_ms) / 1000.0
+							: 1.0 / 120.0;
+			c->drag_last_tick_ms = now;
+			if (dt <= 0.0) {
+				active = true;
+				continue;
+			}
+			if (dt > 0.05)
+				dt = 0.05;
+
+			double speed = hypot(c->drag_inertia_vx, c->drag_inertia_vy);
+			uint64_t elapsed = c->drag_inertia_start_ms
+								   ? now - c->drag_inertia_start_ms
+								   : 0;
+			if (speed < 30.0 || elapsed > 2600) {
+				c->drag_inertia_active = false;
+				c->drag_inertia_vx = c->drag_inertia_vy = 0.0;
+				struct wlr_box card = c->drag_card_geom;
+				Monitor *target = monitor_at_point(
+					card.x + card.width / 2.0, card.y + card.height / 2.0);
+				client_drag_card_finish(c);
+				pointer_finish_released_move(c, target);
+				mango_heap_trim();
+				active = true;
+				continue;
+			}
+
+			double nx = c->drag_pos_x + c->drag_inertia_vx * dt;
+			double ny = c->drag_pos_y + c->drag_inertia_vy * dt;
+			/* Wet-ice-like deceleration: long smooth glide, no hard stop. */
+			double damping = exp(-3.0 * dt);
+			c->drag_inertia_vx *= damping;
+			c->drag_inertia_vy *= damping;
+			drag_card_set_position(c, nx, ny);
+			active = true;
+			continue;
+		}
+
+		if (server.cursor_mode != CurMove || server.grab_client != c ||
+			!c->drag_card_tree)
+			continue;
+
+		double dt = c->drag_last_tick_ms
+						? (double)(now - c->drag_last_tick_ms) / 1000.0
+						: 1.0 / 120.0;
+		c->drag_last_tick_ms = now;
+		if (dt <= 0.0) {
+			active = true;
+			continue;
+		}
+		if (dt > 0.05)
+			dt = 0.05;
+
+		double old_x = c->drag_pos_x;
+		double old_y = c->drag_pos_y;
+		double dx = c->drag_target_x - old_x;
+		double dy = c->drag_target_y - old_y;
+		/* Slight elastic lag behind the cursor (about 28 ms). */
+		double alpha = 1.0 - exp(-dt / 0.028);
+		double nx = old_x + dx * alpha;
+		double ny = old_y + dy * alpha;
+		if (fabs(c->drag_target_x - nx) < 0.35)
+			nx = c->drag_target_x;
+		if (fabs(c->drag_target_y - ny) < 0.35)
+			ny = c->drag_target_y;
+
+		double inst_vx = (nx - old_x) / dt;
+		double inst_vy = (ny - old_y) / dt;
+		bool moving = nx != old_x || ny != old_y;
+		if (moving) {
+			c->drag_inertia_vx =
+				c->drag_inertia_vx * 0.35 + inst_vx * 0.65;
+			c->drag_inertia_vy =
+				c->drag_inertia_vy * 0.35 + inst_vy * 0.65;
+			drag_card_set_position(c, nx, ny);
+			active = true;
+		} else {
+			/* Settled under a stationary pointer: no inertia to launch. */
+			c->drag_inertia_vx = 0.0;
+			c->drag_inertia_vy = 0.0;
+		}
+		if (c->drag_last_pointer_ms &&
+			now - c->drag_last_pointer_ms > 100) {
+			c->drag_inertia_vx = 0.0;
+			c->drag_inertia_vy = 0.0;
+		}
+	}
+	return active;
 }
 
 bool client_drag_card_finish(Client *c) {
@@ -471,7 +664,13 @@ bool client_drag_card_finish(Client *c) {
 }
 
 void client_drag_card_cancel(Client *c) {
-	if (!c || !c->drag_card_tree)
+	if (!c)
+		return;
+
+	c->drag_inertia_active = false;
+	c->drag_inertia_vx = 0.0;
+	c->drag_inertia_vy = 0.0;
+	if (!c->drag_card_tree)
 		return;
 
 	client_drag_card_destroy_nodes(c);
@@ -588,10 +787,17 @@ void client_drag_motion(Client *c, double x, double y, bool wsov_drop_target) {
 	}
 
 	if (client_drag_card_active(c)) {
-		struct wlr_box card_geometry = c->drag_card_geom;
-		card_geometry.x = (int32_t)round(screen_x) - c->drag_card_offset_x;
-		card_geometry.y = (int32_t)round(screen_y) - c->drag_card_offset_y;
-		client_drag_card_update(c, &card_geometry);
+		/* The card follows the pointer with a tiny lag instead of being
+		 * glued to it; the frame tick integrates the motion and gathers
+		 * velocity for the inertial glide after release. */
+		double ntx = (double)screen_x - c->drag_card_offset_x;
+		double nty = (double)screen_y - c->drag_card_offset_y;
+		if (ntx != c->drag_target_x || nty != c->drag_target_y) {
+			c->drag_target_x = ntx;
+			c->drag_target_y = nty;
+			c->drag_last_pointer_ms = drag_now_ms();
+		}
+		request_fresh_all_monitors();
 	} else {
 		c->float_geom = (struct wlr_box){
 			.x = (int32_t)round(x) - server.grab_offset_x,
