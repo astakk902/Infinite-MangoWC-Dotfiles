@@ -358,7 +358,6 @@ version = "0.1.0"
 dependencies = [
  "calloop",
  "image",
- "libc",
  "smithay-client-toolkit",
  "tiny-skia",
  "ttf-parser",

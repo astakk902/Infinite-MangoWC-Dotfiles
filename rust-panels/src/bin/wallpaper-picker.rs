@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
+use std::io::Write;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -9,7 +11,6 @@ use std::time::{Duration, Instant};
 use rust_panels::colors::Palette;
 use rust_panels::draw::{
     Painter, draw_pixmap_scaled, fill_round_rect, round_pixmap, stroke_round_rect,
-    upscale_bilinear_opaque,
 };
 use rust_panels::shell::{App, LayerOptions, run};
 use sctk::seat::keyboard::Keysym;
@@ -36,9 +37,12 @@ fn colors_file() -> PathBuf {
 }
 const THUMB_W: u32 = 640;
 const THUMB_H: u32 = 360;
-const BACKDROP_W: u32 = 32;
-const BACKDROP_H: u32 = 18;
 const THUMB_RADIUS: f32 = 20.0;
+/// Scroll units needed to move the selection by one wallpaper. A discrete
+/// mouse wheel notch is ~15 units, so two notches advance one card.
+const SCROLL_UNITS_PER_STEP: f64 = 30.0;
+/// Minimum time between two selection changes triggered by scrolling.
+const SCROLL_COOLDOWN_MS: u64 = 120;
 /// Margin baked around each cached card for its shadow.
 const CARD_PAD: f32 = 16.0;
 /// Bump to invalidate the on-disk thumbnail cache when decoding changes.
@@ -73,9 +77,7 @@ enum Hit {
     Filter(Filter),
     Prev,
     Next,
-    Apply,
     Star,
-    Close,
 }
 
 fn opaque(color: Color) -> Color {
@@ -89,7 +91,6 @@ struct Wallpaper {
     is_live: bool,
     favorite: bool,
     thumb: Option<Pixmap>,
-    backdrop: Option<Pixmap>,
     error: Option<String>,
 }
 
@@ -101,7 +102,6 @@ struct Job {
 struct ThumbResult {
     index: usize,
     thumb: Option<Pixmap>,
-    backdrop: Option<Pixmap>,
     error: Option<String>,
 }
 
@@ -135,16 +135,14 @@ struct Picker {
     filter: Filter,
     search_focus: bool,
     axis_accum: f64,
+    last_scroll: Option<Instant>,
+    listener: Option<UnixListener>,
     hits: Vec<(Hit, f32, f32, f32, f32)>,
     _job_tx: Sender<Job>,
     thumb_rx: Receiver<ThumbResult>,
     apply_rx: Option<Receiver<ApplyResult>>,
     applying: Option<String>,
     apply_started: Instant,
-    bg_cache: Option<(usize, u32, u32, Pixmap)>,
-    /// Selection whose backdrop still needs to be rebuilt, with the moment
-    /// it became the selection (used to debounce while scrolling).
-    bg_pending: Option<(usize, Instant)>,
     card_cache: HashMap<usize, CachedCard>,
     last_draw: Instant,
     pending_dirty: bool,
@@ -183,7 +181,6 @@ fn scan_wallpapers() -> Vec<Wallpaper> {
                 is_live,
                 favorite,
                 thumb: None,
-                backdrop: None,
                 error: None,
             });
         }
@@ -314,30 +311,21 @@ fn cache_file(path: &Path) -> Option<PathBuf> {
     Some(dir.join(format!("{:016x}.rgba", hasher.finish())))
 }
 
-fn thumb_from_cover(rgba: &image::RgbaImage) -> Option<(Pixmap, Pixmap)> {
-    let thumb = rgba_to_pixmap(rgba)
-        .and_then(|pm| round_pixmap(&pm, THUMB_RADIUS).or(Some(pm)))?;
-    let small = image::imageops::resize(
-        rgba,
-        BACKDROP_W,
-        BACKDROP_H,
-        image::imageops::FilterType::Triangle,
-    );
-    let backdrop = rgba_to_pixmap(&small)?;
-    Some((thumb, backdrop))
+fn thumb_from_cover(rgba: &image::RgbaImage) -> Option<Pixmap> {
+    rgba_to_pixmap(rgba).and_then(|pm| round_pixmap(&pm, THUMB_RADIUS).or(Some(pm)))
 }
 
 /// Decodes one wallpaper at thumbnail size, reusing the on-disk cache so
 /// opening the picker again is nearly instant.
-fn decode_wallpaper(path: &Path) -> Result<(Pixmap, Pixmap), String> {
+fn decode_wallpaper(path: &Path) -> Result<Pixmap, String> {
     let raw_len = (THUMB_W * THUMB_H * 4) as usize;
     let cache = cache_file(path);
     if let Some(cache) = &cache {
         if let Ok(bytes) = std::fs::read(cache) {
             if bytes.len() == raw_len {
                 if let Some(cover) = image::RgbaImage::from_raw(THUMB_W, THUMB_H, bytes) {
-                    if let Some(result) = thumb_from_cover(&cover) {
-                        return Ok(result);
+                    if let Some(thumb) = thumb_from_cover(&cover) {
+                        return Ok(thumb);
                     }
                 }
             }
@@ -352,8 +340,8 @@ fn decode_wallpaper(path: &Path) -> Result<(Pixmap, Pixmap), String> {
 }
 
 /// Reads only the cached thumbnail (never decodes the original), used to
-/// have the selected wallpaper's backdrop ready on the very first frame.
-fn cached_wallpaper(path: &Path) -> Option<(Pixmap, Pixmap)> {
+/// have the selected wallpaper's card ready on the very first frame.
+fn cached_wallpaper(path: &Path) -> Option<Pixmap> {
     let cache = cache_file(path)?;
     let bytes = std::fs::read(cache).ok()?;
     if bytes.len() != (THUMB_W * THUMB_H * 4) as usize {
@@ -376,16 +364,14 @@ fn worker_loop(rx: Arc<Mutex<Receiver<Job>>>, tx: Sender<ThumbResult>) {
             }
         };
         let result = match decode_wallpaper(&job.path) {
-            Ok((thumb, backdrop)) => ThumbResult {
+            Ok(thumb) => ThumbResult {
                 index: job.index,
                 thumb: Some(thumb),
-                backdrop: Some(backdrop),
                 error: None,
             },
             Err(err) => ThumbResult {
                 index: job.index,
                 thumb: None,
-                backdrop: None,
                 error: Some(err),
             },
         };
@@ -396,7 +382,7 @@ fn worker_loop(rx: Arc<Mutex<Receiver<Job>>>, tx: Sender<ThumbResult>) {
 }
 
 impl Picker {
-    fn new() -> Self {
+    fn new(listener: Option<UnixListener>) -> Self {
         let colors = Palette::load(Path::new(&colors_file()));
         let mut wallpapers = scan_wallpapers();
         let current = std::fs::read_to_string(state_file())
@@ -420,13 +406,12 @@ impl Picker {
             std::thread::spawn(move || worker_loop(rx, tx));
         }
         // The selected wallpaper usually comes straight from the disk
-        // cache, so the picker opens with its real backdrop without ever
+        // cache, so the picker opens with its real card without ever
         // blocking on a full decode.
         let mut pending = 0usize;
         if n > 0 {
-            if let Some((thumb, backdrop)) = cached_wallpaper(&wallpapers[selected].path) {
+            if let Some(thumb) = cached_wallpaper(&wallpapers[selected].path) {
                 wallpapers[selected].thumb = Some(thumb);
-                wallpapers[selected].backdrop = Some(backdrop);
             }
             // Nearest wallpapers first: the cards around the selection are
             // the ones on screen.
@@ -462,14 +447,14 @@ impl Picker {
             filter: Filter::All,
             search_focus: false,
             axis_accum: 0.0,
+            last_scroll: None,
+            listener,
             hits: Vec::new(),
             _job_tx: job_tx,
             thumb_rx,
             apply_rx: None,
             applying: None,
             apply_started: Instant::now(),
-            bg_cache: None,
-            bg_pending: None,
             card_cache: HashMap::new(),
             last_draw: Instant::now() - Duration::from_millis(LOAD_REDRAW_MS),
             pending_dirty: false,
@@ -491,9 +476,6 @@ impl Picker {
     }
     fn red(&self) -> Color {
         self.colors.color("error", 0xffb4abff)
-    }
-    fn bg(&self) -> Color {
-        opaque(self.colors.color("bgAlpha", 0xcc140c0b))
     }
     fn strong(&self) -> Color {
         opaque(self.colors.color("bgStrong", 0xee322826))
@@ -580,6 +562,7 @@ impl Picker {
         };
         let path = w.path.clone();
         if self.current.as_ref().map(|c| c == &path).unwrap_or(false) {
+            self.exit = true;
             return;
         }
         let name = w.name.clone();
@@ -650,50 +633,6 @@ impl Picker {
             .map(|(hit, ..)| *hit)
     }
 
-    fn sync_bg_cache(&mut self, w: u32, h: u32) -> Option<&Pixmap> {
-        let key = self.selected;
-        let valid = self
-            .bg_cache
-            .as_ref()
-            .map(|(i, cw, ch, _)| *i == key && *cw == w && *ch == h)
-            .unwrap_or(false);
-        if !valid {
-            // While the user scrolls through wallpapers, keep the previous
-            // backdrop on screen and only rebuild it once the selection
-            // settles: the upscale is the single most expensive draw step.
-            let stale_usable = self
-                .bg_cache
-                .as_ref()
-                .map(|(_, cw, ch, _)| *cw == w && *ch == h)
-                .unwrap_or(false);
-            if stale_usable {
-                match self.bg_pending {
-                    Some((i, t)) if i == key && t.elapsed() < Duration::from_millis(120) => {
-                        return self.bg_cache.as_ref().map(|(_, _, _, pm)| pm);
-                    }
-                    Some((i, _)) if i == key => {}
-                    _ => {
-                        self.bg_pending = Some((key, Instant::now()));
-                        return self.bg_cache.as_ref().map(|(_, _, _, pm)| pm);
-                    }
-                }
-            }
-            let backdrop = self.wallpapers.get(key).and_then(|wp| wp.backdrop.as_ref());
-            if let Some(backdrop) = backdrop {
-                let mut bg = Pixmap::new(w, h)?;
-                upscale_bilinear_opaque(backdrop, &mut bg);
-                self.bg_cache = Some((key, w, h, bg));
-                self.bg_pending = None;
-            } else {
-                // Nothing to rebuild from (decode error): stop asking.
-                self.bg_pending = None;
-                return None;
-            }
-        }
-        self.bg_pending = None;
-        self.bg_cache.as_ref().map(|(_, _, _, pm)| pm)
-    }
-
     /// Returns the composed card at its exact display size, (re)building it
     /// only when the wallpaper, the window size or the selected state changed.
     /// The expensive scaled draw happens once per card instead of per frame.
@@ -752,7 +691,6 @@ impl App for Picker {
             return;
         }
         let (wf, hf) = (w as f32, h as f32);
-        let bg = self.bg();
         let fg = self.fg();
         let dim = self.dim();
         let accent = self.accent();
@@ -765,15 +703,9 @@ impl App for Picker {
         let accent_soft = self.accent_soft();
         let field_bg = self.colors.color("surfaceContainer", 0xff1d2024);
 
-        // Fullscreen opaque backdrop from the selected wallpaper. No dark
-        // translucent overlay: the picker must not look like a see-through
-        // black panel over the desktop. The cached backdrop is opaque, so a
-        // straight copy is enough and much cheaper than a full-screen blend.
-        if let Some(backdrop) = self.sync_bg_cache(w, h) {
-            pm.data_mut().copy_from_slice(backdrop.data());
-        } else {
-            fill_round_rect(pm, 0.0, 0.0, wf, hf, 0.0, bg);
-        }
+        // The rest of the surface stays fully transparent: the shell clears
+        // the pixmap to transparent before draw(), so the desktop behind the
+        // picker shows through instead of a blurred wallpaper backdrop.
 
         let mut hits: Vec<(Hit, f32, f32, f32, f32)> = Vec::new();
 
@@ -796,13 +728,8 @@ impl App for Picker {
         painter.text_top(pm, cursor_x, text_y + 3.0, &count_text, 10.0, dim);
         cursor_x += painter.text_width(&count_text, 10.0) + 24.0;
 
-        // Close button on the far right.
-        let close_w = 34.0;
-        let close_x = bar_x + bar_w - close_w - 10.0;
-        painter.text_top(pm, close_x + 9.0, bar_y + 17.0, "✕", 15.0, dim);
-        hits.push((Hit::Close, close_x, bar_y + 8.0, close_w, bar_h - 16.0));
-
-        // Filter chips on the right before close.
+        // Filter chips on the far right (close is SUPER+W, toggled by a
+        // second invocation of the picker).
         let chip_gap = 8.0;
         let mut chip_widths: Vec<(Filter, f32, f32)> = Vec::new();
         let mut total_chips = 0.0f32;
@@ -813,7 +740,7 @@ impl App for Picker {
             total_chips += cw;
         }
         total_chips += chip_gap * (Filter::ALL.len() as f32 - 1.0);
-        let mut chip_x = close_x - 12.0 - total_chips;
+        let mut chip_x = bar_x + bar_w - 18.0 - total_chips;
         let search_right = chip_x - chip_gap - 16.0;
         for (f, cw, tw) in chip_widths {
             let active = self.filter == f;
@@ -1098,43 +1025,17 @@ impl App for Picker {
             );
         }
 
-        // Right: apply button.
-        let in_use = self.current.as_ref().map(|c| {
-            self.wallpapers
-                .get(self.selected)
-                .map(|w| &w.path == c)
-                .unwrap_or(false)
-        }).unwrap_or(false);
-        let (btn_label, btn_enabled) = if self.applying.is_some() {
-            ("Aplicando…", false)
-        } else if in_use {
-            ("✓ Em uso", false)
-        } else {
-            ("Definir como wallpaper", true)
-        };
-        let bw = painter.text_width(btn_label, 12.0) + 42.0;
-        let bx = foot_x + foot_w - bw - 14.0;
-        let by = foot_y + 10.0;
-        let bh = foot_h - 20.0;
-        let btn_color = if btn_enabled {
-            accent
-        } else if in_use {
-            accent_soft
-        } else {
-            soft
-        };
-        fill_round_rect(pm, bx, by, bw, bh, bh / 2.0, btn_color);
+        // Right: hint that a left click on a wallpaper applies it.
+        let hint = "Clique no wallpaper para aplicar";
+        let hint_w = painter.text_width(hint, 10.0);
         painter.text_top(
             pm,
-            bx + 21.0,
-            by + (bh - 12.0) / 2.0,
-            btn_label,
-            12.0,
-            if btn_enabled { Color::from_rgba8(20, 12, 16, 255) } else if in_use { accent } else { dim },
+            foot_x + foot_w - 26.0 - hint_w,
+            foot_y + 23.0,
+            hint,
+            10.0,
+            dim,
         );
-        // Register the button even when disabled so a click on it does not
-        // fall through to the "click outside closes" backdrop handler.
-        hits.push((Hit::Apply, bx, by, bw, bh));
 
         self.hits = hits;
     }
@@ -1158,7 +1059,6 @@ impl App for Picker {
         let (x, y) = (x as f32, y as f32);
         if let Some(hit) = self.hit_test(x, y) {
             match hit {
-                Hit::Close => self.exit = true,
                 Hit::Search => {
                     self.search_focus = true;
                 }
@@ -1175,24 +1075,25 @@ impl App for Picker {
                     self.move_selection(1);
                     self.search_focus = false;
                 }
-                Hit::Apply => self.apply_selected(),
                 Hit::Star => self.toggle_favorite(),
             }
             return;
         }
-        // Clicking on a carousel card selects it (the side cards included).
+        // Left click on a carousel card selects and applies that wallpaper
+        // immediately (the side cards included).
         let w = self.last_width();
         let h = self.last_height();
         let (card_w, card_h, step, center_x, card_y) = self.card_metrics(w, h);
         if y >= card_y - 8.0 && y <= card_y + card_h + 8.0 && !self.filtered.is_empty() {
-            let offset = (x - center_x) / step;
-            let pos = offset.round() as isize;
+            let delta = ((x - center_x) / step).round() as isize;
+            let sel_pos = self.selected_pos() as isize;
+            let pos = sel_pos + delta;
             if pos >= 0 && (pos as usize) < self.filtered.len() {
-                let idx = pos as usize;
-                let card_center = center_x + idx as f32 * step;
+                let card_center = center_x + delta as f32 * step;
                 if (x - card_center).abs() <= (card_w / 2.0).max(12.0) {
-                    self.select_pos(idx);
+                    self.select_pos(pos as usize);
                     self.search_focus = false;
+                    self.apply_selected();
                     return;
                 }
             }
@@ -1213,12 +1114,26 @@ impl App for Picker {
         if delta == 0.0 {
             return;
         }
+        // Reversing direction cancels the accumulated scroll so a quick
+        // back-and-forth does not jump around.
+        if self.axis_accum != 0.0 && self.axis_accum.signum() != delta.signum() {
+            self.axis_accum = 0.0;
+        }
         self.axis_accum += delta;
-        // One notch per ~15 units (discrete scroll is 120 or 15*8).
-        let steps = (self.axis_accum / 15.0).trunc();
-        if steps != 0.0 {
-            self.axis_accum -= steps * 15.0;
-            self.move_selection(steps.signum() as isize);
+        let ready = self
+            .last_scroll
+            .map(|at| at.elapsed() >= Duration::from_millis(SCROLL_COOLDOWN_MS))
+            .unwrap_or(true);
+        if self.axis_accum.abs() >= SCROLL_UNITS_PER_STEP && ready {
+            let dir = self.axis_accum.signum();
+            self.axis_accum -= SCROLL_UNITS_PER_STEP * dir;
+            self.last_scroll = Some(Instant::now());
+            self.move_selection(dir as isize);
+        }
+        // Cap the pending accumulation so a fast flick never queues several
+        // selection changes: at most one waits for the cooldown to pass.
+        if self.axis_accum.abs() > SCROLL_UNITS_PER_STEP {
+            self.axis_accum = SCROLL_UNITS_PER_STEP * self.axis_accum.signum();
         }
     }
 
@@ -1325,10 +1240,18 @@ impl App for Picker {
     fn poll(&mut self) -> bool {
         let mut dirty = false;
 
+        // A second invocation (SUPER+W again) connects to our socket and
+        // tells us to close.
+        if let Some(listener) = &self.listener {
+            while let Ok((_stream, _)) = listener.accept() {
+                self.exit = true;
+                dirty = true;
+            }
+        }
+
         while let Ok(res) = self.thumb_rx.try_recv() {
             if let Some(w) = self.wallpapers.get_mut(res.index) {
                 w.thumb = res.thumb;
-                w.backdrop = res.backdrop;
                 w.error = res.error;
             }
             self.pending_thumbs = self.pending_thumbs.saturating_sub(1);
@@ -1346,9 +1269,8 @@ impl App for Picker {
                         self.status = format!("Aplicado: {}", res.name);
                         self.error.clear();
                         self.colors = Palette::load(Path::new(&colors_file()));
-                        self.bg_cache = None;
                         // Close after applying so the user immediately sees
-                        // the new wallpaper instead of an opaque picker.
+                        // the new wallpaper.
                         self.exit = true;
                     } else {
                         self.error = res.message;
@@ -1364,34 +1286,24 @@ impl App for Picker {
             }
         }
 
-        // The backdrop settles after a short pause: repaint once then.
-        if let Some((key, at)) = self.bg_pending {
-            if key == self.selected && at.elapsed() >= Duration::from_millis(120) {
-                if std::env::var_os("PDEBUG").is_some() { eprintln!("poll: bg settle"); }
-                return true;
-            }
-        }
-
         // Thumbnails arriving in a burst must not repaint the whole picker for
         // every result: coalesce them into one redraw per LOAD_REDRAW_MS.
         self.pending_dirty |= dirty;
         if self.pending_dirty && self.last_draw.elapsed() >= Duration::from_millis(LOAD_REDRAW_MS) {
             self.pending_dirty = false;
-            if std::env::var_os("PDEBUG").is_some() { eprintln!("poll: load redraw"); }
             return true;
         }
         false
     }
 
     fn busy(&self) -> bool {
-        self.pending_thumbs > 0
-            || self.pending_dirty
-            || self.bg_pending.is_some()
-            || self.applying.is_some()
+        self.pending_thumbs > 0 || self.pending_dirty || self.applying.is_some()
     }
 
     fn opaque(&self) -> bool {
-        true
+        // The area outside the cards/pills is alpha 0 so the desktop behind
+        // the picker shows through.
+        false
     }
 
     fn pointer_motion_dirty(&mut self, x: f64, y: f64) -> bool {
@@ -1417,34 +1329,28 @@ impl Picker {
     }
 }
 
-fn main() {
-    // Single instance: a second SUPER+W press does nothing instead of
-    // stacking two exclusive-keyboard layers.
-    let lock_path = format!(
-        "{}/wallpaper-picker.lock",
+fn socket_path() -> String {
+    format!(
+        "{}/wallpaper-picker.sock",
         std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".into())
-    );
-    let instance_lock = std::fs::OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(true)
-        .open(&lock_path)
-        .ok()
-        .filter(|file| {
-            use std::os::unix::io::AsRawFd;
-            unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) == 0 }
-        });
-    if instance_lock.is_none() {
-        eprintln!("wallpaper-picker: another instance is running");
-        return;
-    }
-    let _instance_lock = instance_lock;
+    )
+}
 
+/// A second invocation (SUPER+W again) asks the running picker to close.
+fn toggle_running_instance(path: &str) -> bool {
+    let Ok(mut stream) = UnixStream::connect(path) else {
+        return false;
+    };
+    let _ = stream.write_all(b"close");
+    true
+}
+
+fn main() {
     if let Some(pos) = std::env::args().position(|a| a == "--dump") {
         let path = std::env::args()
             .nth(pos + 1)
             .unwrap_or_else(|| "/tmp/wallpaper-picker.png".to_string());
-        let mut app = Picker::new();
+        let mut app = Picker::new(None);
         // Wait for thumbnails to arrive so the dump reflects a real session.
         let deadline = Instant::now() + Duration::from_secs(8);
         while app.pending_thumbs > 0 && Instant::now() < deadline {
@@ -1453,6 +1359,7 @@ fn main() {
             std::thread::sleep(Duration::from_millis(20));
         }
         let mut pm = Pixmap::new(1366, 768).expect("pixmap");
+        pm.fill(Color::TRANSPARENT);
         let mut painter = Painter::new(&rust_panels::draw::default_font_path());
         app.dims = (1366, 768);
         app.draw(&mut painter, &mut pm);
@@ -1460,7 +1367,24 @@ fn main() {
         println!("{path}");
         return;
     }
-    let app = Box::new(Picker::new());
+
+    // Single instance with toggle: SUPER+W opens the picker, pressing it
+    // again closes the running one instead of stacking two layers.
+    let sock = socket_path();
+    if toggle_running_instance(&sock) {
+        return;
+    }
+    let _ = std::fs::remove_file(&sock);
+    let listener = match UnixListener::bind(&sock) {
+        Ok(listener) => listener,
+        Err(err) => {
+            eprintln!("wallpaper-picker: não foi possível criar o socket {sock}: {err}");
+            return;
+        }
+    };
+    let _ = listener.set_nonblocking(true);
+
+    let app = Box::new(Picker::new(Some(listener)));
     let opts = LayerOptions {
         namespace: "wallpaper-picker",
         // Zero size with all four edges anchored fills the whole output.
@@ -1474,7 +1398,9 @@ fn main() {
         margin_left: 0,
         keyboard: KeyboardInteractivity::Exclusive,
     };
-    if let Err(err) = run(app, opts) {
+    let result = run(app, opts);
+    let _ = std::fs::remove_file(&sock);
+    if let Err(err) = result {
         eprintln!("wallpaper-picker: {err}");
         std::process::exit(1);
     }
