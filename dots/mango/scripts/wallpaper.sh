@@ -1,16 +1,66 @@
 #!/usr/bin/env bash
 
-WALL="$1"
-[ -z "$WALL" ] && exit 1
+WALL="${1:-}"
+if [ -z "$WALL" ] || [ "$WALL" = "--restore" ]; then
+    WALL="$(cat "$HOME/.config/wallpaper/current" 2>/dev/null)"
+    [ -n "$WALL" ] && [ -f "$WALL" ] || exit 0
+else
+    mkdir -p "$HOME/.config/wallpaper"
+    printf '%s\n' "$WALL" > "$HOME/.config/wallpaper/current"
+fi
 
-mkdir -p "$HOME/.config/wallpaper"
-echo "$WALL" > "$HOME/.config/wallpaper/current"
+if [ ! -f "$WALL" ]; then
+    echo "wallpaper.sh: arquivo não encontrado: $WALL" >&2
+    exit 1
+fi
+
+# O awww exibe imagens estáticas; para vídeos extraímos um quadro (cache por
+# caminho/mtime) e o usamos como imagem de fundo. Se o mpvpaper existir,
+# preferimos o vídeo real.
+TARGET="$WALL"
+ext="${WALL##*.}"
+ext="${ext,,}"
+if [ "$ext" = "mp4" ] || [ "$ext" = "webm" ] || [ "$ext" = "mkv" ] || [ "$ext" = "mov" ]; then
+    if command -v mpvpaper >/dev/null 2>&1; then
+        awww clear >/dev/null 2>&1 || true
+        pkill -x mpvpaper >/dev/null 2>&1 || true
+        mpvpaper -o "loop no-audio" '*' "$WALL" >/dev/null 2>&1 &
+        matugen image "$WALL" -m light --source-color-index 0 >/dev/null 2>&1 || true
+        exit 0
+    fi
+    cache_dir="$HOME/.cache/wallpaper-video"
+    mkdir -p "$cache_dir"
+    key="$(printf '%s|%s' "$WALL" "$(stat -c '%Y:%s' "$WALL" 2>/dev/null)" | md5sum | cut -d' ' -f1)"
+    frame="$cache_dir/$key.png"
+    if [ ! -s "$frame" ]; then
+        ffmpeg -v error -y -ss 1 -i "$WALL" -frames:v 1 "$frame" >/dev/null 2>&1 ||
+            ffmpeg -v error -y -i "$WALL" -frames:v 1 "$frame" >/dev/null 2>&1
+    fi
+    if [ ! -s "$frame" ]; then
+        echo "wallpaper.sh: não foi possível extrair quadro de $WALL" >&2
+        exit 1
+    fi
+    TARGET="$frame"
+fi
 
 # Verifica se o daemon está ativo pelo próprio socket do awww
 if ! awww query >/dev/null 2>&1; then
     awww-daemon >/dev/null 2>&1 &
-    sleep 0.3
+    for _ in $(seq 1 50); do
+        awww query >/dev/null 2>&1 && break
+        sleep 0.1
+    done
 fi
 
-awww img "$WALL" --transition-type none
-matugen image "$WALL" -m light --source-color-index 0
+if ! awww query >/dev/null 2>&1; then
+    echo "wallpaper.sh: awww-daemon não respondeu" >&2
+    exit 1
+fi
+
+if ! awww img "$TARGET" --transition-type none; then
+    echo "wallpaper.sh: awww não conseguiu aplicar $WALL" >&2
+    exit 1
+fi
+matugen image "$TARGET" -m light --source-color-index 0 >/dev/null 2>&1 || \
+    echo "wallpaper.sh: matugen falhou para $WALL" >&2
+exit 0

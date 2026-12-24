@@ -36,10 +36,8 @@
     "overview-label": "󰕰"
   },    
   "custom/launcher": {
-    "format": "",
-    "image-path": "/home/qprisma/.config/waybar/launcher-logo.png",
-    "icon-size": 16,
-    "on-click": "qs -c launcher ipc call launcher toggle",
+    "format": "󰀻",
+    "on-click": "mlauncher",
     "on-click-right": "foot",
     "tooltip-format": "Launcher de aplicativos\nTerminal (clique direito)"
   },
@@ -47,7 +45,7 @@
   "cpu": {
     "interval": 2,
     "format": "󰍛 {usage}%",
-    "on-click": "qs -c control-panel ipc call controlpanel toggle",
+    "on-click": "/home/qprisma/.local/bin/control-panel --toggle",
     "on-click-right": "foot -e btop"
   },
     "clock": {
@@ -67,7 +65,7 @@
     "tooltip-format-disconnected": "Disconnected",
     "interval": 3,
     "spacing": 1,
-    "on-click": "qs -c control-panel ipc call controlpanel toggle",
+    "on-click": "/home/qprisma/.local/bin/control-panel --toggle",
     "on-click-right": "nm-connection-editor"
   },
   "battery": {
@@ -83,7 +81,7 @@
     "tooltip-format-discharging": "{power:>1.0f}W↓ {capacity}%",
     "tooltip-format-charging": "{power:>1.0f}W↑ {capacity}%",
     "interval": 5,
-    "on-click": "qs -c control-panel ipc call controlpanel toggle",
+    "on-click": "/home/qprisma/.local/bin/control-panel --toggle",
     "states": {
       "warning": 20,
       "critical": 10
@@ -94,13 +92,13 @@
     "format-disabled": "󰂲",
     "format-connected": "󰂱",
     "format-no-controller": "",
-    "on-click": "qs -c control-panel ipc call controlpanel toggle",
+    "on-click": "/home/qprisma/.local/bin/control-panel --toggle",
     "tooltip-format": "Devices connected: {num_connections}",
   },
 
   "pulseaudio": {
     "format": "{icon} {volume}%",
-    "on-click": "qs -c control-panel ipc call controlpanel toggle",
+    "on-click": "/home/qprisma/.local/bin/control-panel --toggle",
     "on-click-right": "pamixer -t",
     "tooltip-format": "Playing at {volume}%",
     "scroll-step": 5,
