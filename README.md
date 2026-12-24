@@ -28,21 +28,55 @@
 
 ## Dotfiles
 
-This repository also holds the dotfiles for the rice: the Mango config, Waybar, Matugen, Foot, the Quickshell panels (control panel, app launcher, wallpaper selector and dock) and the wallpaper collection. `dots/` mirrors `$HOME`.
+This repository also holds the complete rice: the compositor, the Rust panels,
+the launcher, the Waybar/Matugen/Foot configs, the Mango scripts and the
+wallpaper collection. `dots/` mirrors `$HOME`.
+
+### Components
+
+| Component | Path | What it is |
+| --- | --- | --- |
+| Compositor | `src/`, `include/` | This Mango fork: infinite canvas, wheel layout, focus cycle, canvas-bound wallpaper |
+| Panels | `rust-panels/` | `wallpaper-picker` (`SUPER + W`) and `control-panel` (daemon, toggled from Waybar) in Rust (wl_shm + tiny-skia) |
+| Launcher | `mlauncher/` | App launcher in Rust, opened by the Waybar launcher button |
+| ASCII eye | `ascii-eye/` | Optional bottom-layer ASCII eye that follows the cursor (disabled in `config.conf` by default) |
+| Configs | `dots/` | Mango, Waybar, Matugen templates, Foot, panel palettes and legacy Quickshell panels |
+| Wallpapers | `wallpapers/` | 33 wallpapers, including a 4K live wallpaper video |
 
 ### Where each file goes
 
 | Repo path | Install to |
 | --- | --- |
-| `dots/mango/config.conf` | `~/.config/mango/config.conf` |
-| `dots/mango/canvas.conf` | `~/.config/mango/canvas.conf` (optional, `source=` it from the main config) |
-| `dots/mango/scripts/` | `~/.config/mango/scripts/` (executable) |
+| `dots/mango/` | `~/.config/mango/` |
 | `dots/waybar/` | `~/.config/waybar/` |
 | `dots/matugen/` | `~/.config/matugen/` |
 | `dots/foot/` | `~/.config/foot/` |
-| `dots/quickshell/` | `~/.config/quickshell/` |
+| `dots/rust-panels/` | `~/.config/rust-panels/` |
+| `dots/ascii-eye/` | `~/.config/ascii-eye/` |
+| `dots/quickshell/` | `~/.config/quickshell/` (legacy panels, not started by the current config) |
 | `dots/local/bin/wallpaper` | `~/.local/bin/wallpaper` (executable) |
 | `wallpapers/` | `~/Imagens/wallpapers/` |
+
+### Build
+
+The compositor, without Nix:
+
+```sh
+./build.sh                      # builds into ./build
+install -Dm755 build/mango ~/.local/bin/mango
+```
+
+The Rust components (Rust edition 2024):
+
+```sh
+for p in rust-panels mlauncher ascii-eye; do
+    (cd "$p" && cargo build --release)
+done
+install -Dm755 rust-panels/target/release/wallpaper-picker \
+               rust-panels/target/release/control-panel \
+               mlauncher/target/release/mlauncher \
+               ascii-eye/target/release/ascii-eye ~/.local/bin/
+```
 
 ### Restoring on another machine
 
@@ -50,25 +84,45 @@ This repository also holds the dotfiles for the rice: the Mango config, Waybar, 
 git clone https://github.com/astakk902/Infinite-MangoWC-Dotfiles.git ~/Projects/mango-infinite
 cd ~/Projects/mango-infinite
 
+# compositor + Rust panels
+./build.sh
+for p in rust-panels mlauncher ascii-eye; do (cd "$p" && cargo build --release); done
 mkdir -p ~/.config ~/.local/bin ~/Imagens
-cp -r dots/mango dots/waybar dots/matugen dots/foot dots/quickshell ~/.config/
+install -Dm755 build/mango \
+               rust-panels/target/release/wallpaper-picker \
+               rust-panels/target/release/control-panel \
+               mlauncher/target/release/mlauncher \
+               ascii-eye/target/release/ascii-eye ~/.local/bin/
+
+# dotfiles and wallpapers
+cp -r dots/mango dots/waybar dots/matugen dots/foot dots/rust-panels dots/ascii-eye ~/.config/
+# optional legacy Quickshell panels: cp -r dots/quickshell ~/.config/
 install -Dm755 dots/local/bin/wallpaper ~/.local/bin/wallpaper
+chmod +x ~/.config/mango/scripts/*.sh
 cp -r wallpapers ~/Imagens/
 
-# apply the first wallpaper (also regenerates the Matugen palette)
+# apply the first wallpaper (also regenerates the Matugen palette and panel colors)
 ~/.config/mango/scripts/wallpaper.sh ~/Imagens/wallpapers/winter1.png
 ```
 
-When Mango starts, `exec_once` lines in `dots/mango/config.conf` bring up Waybar and the Quickshell instances (`qs -c control-panel`, `qs -c launcher`, `qs -c wallpaper`).
+When Mango starts, the `exec_once` lines in `dots/mango/config.conf` launch
+`wallpaper.sh --restore`, `audio.sh`, `control-panel` and Waybar. `SUPER + W`
+opens the wallpaper picker, `SUPER + D` opens rofi, `SUPER + V` toggles the
+wheel layout on the canvas and `CTRL + M` toggles canvas mode (see
+[docs/infinite-canvas.md](docs/infinite-canvas.md) for all canvas bindings).
 
-> Some configs contain absolute paths under `/home/qprisma` (e.g. the Waybar launcher icon and the wallpaper apply script); adjust them to your user after cloning.
+> Some configs contain absolute paths under `/home/qprisma` (e.g.
+> `dots/mango/config.conf`, the Waybar `control-panel` command and the Matugen
+> Zen profile path); adjust them to your user after cloning. The Rust panels
+> resolve their wallpaper, state and color paths from `$HOME` at runtime.
 
 ### Runtime dependencies
 
 Besides Mango itself (built from this repo, see [Installation](#installation)):
 
-- **Wayland basics:** `waybar`, `foot`, `fuzzel`, `quickshell`, `matugen`, `awww`, `grim`, `slurp`, `wl-clipboard`, `swaylock`, `playerctl`
-- **Hardware/status:** `brightnessctl`, `wpctl` (WirePlumber), `nmcli` (NetworkManager), `bluetoothctl` (BlueZ)
+- **Wayland basics:** `waybar`, `foot`, `rofi`, `matugen`, `awww`, `grim`, `slurp`, `wl-clipboard`, `playerctl`, `ffmpeg` (video wallpapers/thumbnails), `mpvpaper` (optional, real animated video wallpaper)
+- **Hardware/status:** `brightnessctl`, `wpctl` (WirePlumber), `nmcli` (NetworkManager), `bluetoothctl` (BlueZ), `xprop` (XWayland session bus export)
+- **Legacy Quickshell panels (optional):** `quickshell`
 
 ---
 

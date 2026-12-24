@@ -1,0 +1,10 @@
+[package]
+name = "ascii-eye"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+calloop = "0.14.5"
+fontdue = "0.9.5"
+sctk = { package = "smithay-client-toolkit", version = "0.21.1" }
+tiny-skia = "0.12.0"
