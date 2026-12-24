@@ -110,6 +110,9 @@ When Mango starts, the `exec_once` lines in `dots/mango/config.conf` launch
 opens the wallpaper picker, `SUPER + D` opens rofi, `SUPER + V` toggles the
 wheel layout on the canvas and `CTRL + M` toggles canvas mode (see
 [docs/infinite-canvas.md](docs/infinite-canvas.md) for all canvas bindings).
+Changing wallpapers (picker or `wallpaper.sh <path>`) cross-fades over 0.8 s
+with `awww`; the Matugen palette is regenerated in the background so the
+picker closes right away. Startup (`--restore`) applies without a transition.
 
 > Some configs contain absolute paths under `/home/qprisma` (e.g.
 > `dots/mango/config.conf`, the Waybar `control-panel` command and the Matugen

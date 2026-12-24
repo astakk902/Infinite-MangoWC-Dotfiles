@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 
 WALL="${1:-}"
+RESTORE=0
 if [ -z "$WALL" ] || [ "$WALL" = "--restore" ]; then
+    RESTORE=1
     WALL="$(cat "$HOME/.config/wallpaper/current" 2>/dev/null)"
     [ -n "$WALL" ] && [ -f "$WALL" ] || exit 0
 else
@@ -57,10 +59,34 @@ if ! awww query >/dev/null 2>&1; then
     exit 1
 fi
 
-if ! awww img "$TARGET" --transition-type none; then
-    echo "wallpaper.sh: awww não conseguiu aplicar $WALL" >&2
-    exit 1
+# Restaurar no login não anima: o desktop ainda está montando. Nas trocas
+# (picker, atalhos) usa um fade suave para o papel de parede novo.
+if [ "$RESTORE" = 1 ]; then
+    if ! awww img "$TARGET" --transition-type none; then
+        echo "wallpaper.sh: awww não conseguiu aplicar $WALL" >&2
+        exit 1
+    fi
+else
+    if ! awww img "$TARGET" \
+        --transition-type fade \
+        --transition-duration 0.8 \
+        --transition-fps 60 \
+        --transition-bezier 0.4,0,0.2,1; then
+        echo "wallpaper.sh: awww não conseguiu aplicar $WALL" >&2
+        exit 1
+    fi
 fi
-matugen image "$TARGET" -m light --source-color-index 0 >/dev/null 2>&1 || \
-    echo "wallpaper.sh: matugen falhou para $WALL" >&2
+
+# A paleta do Matugen roda em segundo plano (serializada por flock) para o
+# script retornar logo: o picker fecha e a transição do wallpaper aparece.
+# Os descritores são redirecionados para o processo em background não segurar
+# os pipes de quem chamou o script.
+cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}"
+mkdir -p "$cache_dir"
+(
+    flock 9
+    if ! matugen image "$TARGET" -m light --source-color-index 0 >/dev/null 2>&1; then
+        printf 'wallpaper.sh: matugen falhou para %s\n' "$WALL" >&2
+    fi
+) 9>"$cache_dir/wallpaper-matugen.lock" >/dev/null 2>>"$cache_dir/wallpaper-matugen.log" &
 exit 0
