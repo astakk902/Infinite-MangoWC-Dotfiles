@@ -336,25 +336,45 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
 
     let bgap = 8.0f32;
     let bw = (inner_w - 3.0 * bgap) / 4.0;
-    let toggles: [(&str, bool, Act); 4] = [
+    let toggles: [(&str, bool, Act); 3] = [
         ("Ativado", cfg.dock.enabled, Act::ToggleDock),
-        ("Auto-ocultar", cfg.dock.auto_hide, Act::DockAutoHide),
-        ("Ampliar ícones", cfg.dock.magnify, Act::DockMagnify),
+        ("Ampliar", cfg.dock.magnify, Act::DockMagnify),
         ("Apps abertos", cfg.dock.show_running, Act::DockShowRunning),
     ];
     for (i, (label, on, action)) in toggles.into_iter().enumerate() {
+        if i < 3 {
+            app.button(
+                painter,
+                pm,
+                inner_x + i as f32 * (bw + bgap),
+                y_box + 36.0,
+                bw,
+                34.0,
+                label,
+                None,
+                on,
+                Some(action),
+                9.5,
+            );
+        }
+    }
+    // Dock auto-hide mode selector (5 options).
+    painter.text_top(pm, inner_x, y_box + 78.0, "Modo de auto-hide", 9.5, pal.dim());
+    let modes = ["off", "hover", "fullscreen", "overlay", "below"];
+    for (i, m) in modes.iter().enumerate() {
+        let on = cfg.dock.auto_hide.eq_ignore_ascii_case(m);
         app.button(
             painter,
             pm,
             inner_x + i as f32 * (bw + bgap),
-            y_box + 36.0,
+            y_box + 96.0,
             bw,
-            34.0,
-            label,
+            28.0,
+            m,
             None,
             on,
-            Some(action),
-            9.5,
+            Some(Act::SetDockAutoHide((*m).to_string())),
+            9.0,
         );
     }
     app.slider(

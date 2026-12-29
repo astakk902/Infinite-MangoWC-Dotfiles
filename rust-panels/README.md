@@ -107,6 +107,8 @@ Modos em `[bar] mode`:
 - `floating` — ilhas arredondadas separadas (esquerda, centro, direita);
 - `frame` — barra em largura total com cantos arredondados concisos e
   faixas de moldura sutis nas quatro bordas (cantos cortados, estilo Noctalia);
+- `bar.zone_enabled` + `bar.zone_pct` (0-100): quando ativado, parte da
+  altura da barra é usada como zona exclusiva (padrão: desativado).
 - `attached` — barra anexada à borda superior;
 - `compact` — versão reduzida.
 
@@ -118,9 +120,12 @@ o painel de música. Cliques na barra usam o mesmo `Core` do daemon.
 
 ### Dock, launcher e overlay
 
-- Dock inferior configurável (`dock.enabled`, `auto_hide`, `icon_size`,
-  `magnify`, `show_running`, `opacity`, `pinned`) com apps fixados e em
-  execução.
+- Dock inferior configurável (`dock.enabled`, `auto_hide` com modos
+  `off`, `hover`, `fullscreen`, `overlay`, `below` — padrão `hover`,
+  `icon_size`, `magnify`, `show_running`, `opacity`, `pinned`) com apps
+  fixados e em execução. Em modo `overlay`/`below` o dock usa layer acima/
+  abaixo das janelas; em `fullscreen` fica escondido enquanto existir janela
+  em tela cheia.
 - Launcher com layouts `grid`, `list`, `compact`, `spotlight` e `lateral`,
   busca, cálculo simples e terminal configurável (`launcher.terminal`).
 - Overlay único com 7 abas:

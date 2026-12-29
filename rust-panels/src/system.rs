@@ -70,6 +70,7 @@ pub struct ClientInfo {
     pub focused: bool,
     pub minimized: bool,
     pub monitor: String,
+    pub fullscreen: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -215,6 +216,11 @@ fn mango_watch_loop(shared: SharedMango, clients_mode: bool) {
                                 focused: c.get("is_focused").and_then(|x| x.as_bool()).unwrap_or(false),
                                 minimized: c.get("is_minimized").and_then(|x| x.as_bool()).unwrap_or(false),
                                 monitor: c.get("monitor").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                                fullscreen: c
+                                    .get("fullscreen")
+                                    .or_else(|| c.get("is_fullscreen"))
+                                    .and_then(|x| x.as_bool())
+                                    .unwrap_or(false),
                             });
                         }
                         guard.clients = clients;

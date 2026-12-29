@@ -179,7 +179,8 @@ impl DockApp {
         let items = build_items(&cfg, &mango, &apps_list);
         let clients_sig = clients_signature(&mango);
         let cfg_sig = dock_signature(&cfg);
-        let auto_hide = cfg.dock.auto_hide;
+        let mode = crate::config::DockAutoHide::parse(&cfg.dock.auto_hide);
+        let expanded = !matches!(mode, crate::config::DockAutoHide::Hover);
         Self {
             core,
             stop,
@@ -191,10 +192,15 @@ impl DockApp {
             cfg_sig,
             hits: Vec::new(),
             hover: None,
-            expanded: !auto_hide,
+            expanded,
             last_activity: Instant::now(),
             was_overlay_open: false,
         }
+    }
+
+    fn has_fullscreen_client(&self) -> bool {
+        let mango = self.core.mango.lock().map(|m| m.clone()).unwrap_or_default();
+        mango.clients.iter().any(|c| c.fullscreen)
     }
 
     fn click(&mut self, idx: usize, button: u32) {
@@ -244,6 +250,15 @@ fn clients_signature(m: &MangoState) -> String {
 impl crate::shell::App for DockApp {
     fn draw(&mut self, painter: &mut Painter, pm: &mut Pixmap) {
         self.hits.clear();
+        if matches!(
+            crate::config::DockAutoHide::parse(&self.cfg.dock.auto_hide),
+            crate::config::DockAutoHide::Fullscreen
+        ) && self.has_fullscreen_client()
+        {
+            // Mode "fullscreen": keep the dock hidden while a fullscreen
+            // window exists.
+            return;
+        }
         let w = pm.width() as f32;
         let h = pm.height() as f32;
         let pal = &self.pal;
@@ -252,7 +267,7 @@ impl crate::shell::App for DockApp {
         let gap = 8.0f32;
         let radius = (h / 2.0).min(24.0);
 
-        if cfg.dock.auto_hide && !self.expanded {
+        if matches!(crate::config::DockAutoHide::parse(&cfg.dock.auto_hide), crate::config::DockAutoHide::Hover) && !self.expanded {
             // Collapsed handle.
             let hw = 46.0f32;
             let hh = 5.0f32;
@@ -338,7 +353,7 @@ impl crate::shell::App for DockApp {
     fn pointer_motion_dirty(&mut self, x: f64, _y: f64) -> bool {
         let x = x as f32;
         self.last_activity = Instant::now();
-        if self.cfg.dock.auto_hide && !self.expanded {
+        if matches!(crate::config::DockAutoHide::parse(&self.cfg.dock.auto_hide), crate::config::DockAutoHide::Hover) && !self.expanded {
             self.expanded = true;
             return true;
         }
@@ -363,7 +378,7 @@ impl crate::shell::App for DockApp {
         }
         let x = x as f32;
         self.last_activity = Instant::now();
-        if self.cfg.dock.auto_hide && !self.expanded {
+        if matches!(crate::config::DockAutoHide::parse(&self.cfg.dock.auto_hide), crate::config::DockAutoHide::Hover) && !self.expanded {
             self.expanded = true;
             return;
         }
@@ -410,7 +425,7 @@ impl crate::shell::App for DockApp {
             self.was_overlay_open = overlay;
             return true;
         }
-        if self.cfg.dock.auto_hide && self.expanded && !overlay {
+        if matches!(crate::config::DockAutoHide::parse(&self.cfg.dock.auto_hide), crate::config::DockAutoHide::Hover) && self.expanded && !overlay {
             if self.last_activity.elapsed().as_secs_f32() > 4.0 {
                 self.expanded = false;
                 self.hover = None;
@@ -421,8 +436,19 @@ impl crate::shell::App for DockApp {
     }
 
     fn visible(&self) -> bool {
-        self.cfg.dock.enabled && !self.core.overlay_open()
+        if !self.cfg.dock.enabled || self.core.overlay_open() {
+            return false;
+        }
+        if matches!(
+            crate::config::DockAutoHide::parse(&self.cfg.dock.auto_hide),
+            crate::config::DockAutoHide::Fullscreen
+        ) && self.has_fullscreen_client()
+        {
+            return false;
+        }
+        true
     }
+
 
     fn wants_exit(&self) -> bool {
         self.stop.load(Ordering::Relaxed) || self.core.quitting()
@@ -433,18 +459,30 @@ pub fn spawn(core: Arc<Core>, stop: Arc<AtomicBool>) -> std::thread::JoinHandle<
     let cfg = core.cfg();
     let app = DockApp::new(core, stop);
     let count = app.items.len();
+    let mode = crate::config::DockAutoHide::parse(&cfg.dock.auto_hide);
+    let layer = match mode {
+        crate::config::DockAutoHide::Overlay => Layer::Overlay,
+        crate::config::DockAutoHide::Below => Layer::Bottom,
+        _ => Layer::Top,
+    };
+    // Overlay/below modes float above/below the windows: no exclusive zone.
+    let ez = if matches!(mode, crate::config::DockAutoHide::Overlay | crate::config::DockAutoHide::Below) {
+        0
+    } else {
+        dock_height(&cfg) as i32
+    };
     let opts = crate::shell::LayerOptions {
         namespace: "infinite-shell-dock",
         width: dock_width(&cfg, count),
         height: dock_height(&cfg),
         anchor: Anchor::BOTTOM,
-        layer: Layer::Top,
+        layer,
         margin_top: 0,
         margin_right: 0,
         margin_bottom: 10,
         margin_left: 0,
         keyboard: KeyboardInteractivity::None,
-        exclusive_zone: 0,
+        exclusive_zone: ez,
     };
     std::thread::Builder::new()
         .name("dock".into())

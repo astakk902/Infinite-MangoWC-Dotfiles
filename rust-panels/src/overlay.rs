@@ -59,7 +59,7 @@ pub(crate) enum Act {
     SetAnimation(String),
     SetBarMode(String),
     ToggleDock,
-    DockAutoHide,
+    SetDockAutoHide(String),
     DockMagnify,
     DockShowRunning,
     TogglePin(String),
@@ -602,7 +602,9 @@ impl OverlayApp {
                 self.core.update_config(|c| c.bar.mode = m, false);
             }
             Act::ToggleDock => self.core.update_config(|c| c.dock.enabled = !c.dock.enabled, false),
-            Act::DockAutoHide => self.core.update_config(|c| c.dock.auto_hide = !c.dock.auto_hide, false),
+            Act::SetDockAutoHide(s) => {
+                self.core.update_config(|c| c.dock.auto_hide = s, false);
+            }
             Act::DockMagnify => self.core.update_config(|c| c.dock.magnify = !c.dock.magnify, false),
             Act::DockShowRunning => {
                 self.core.update_config(|c| c.dock.show_running = !c.dock.show_running, false)
@@ -1000,7 +1002,7 @@ impl OverlayApp {
         let by = cy + 18.0;
         fill_round_rect(pm, bx, by, 30.0, 30.0, 10.0, pal.primary());
         draw_icon_box(painter, pm, bx + 15.0, by + 15.0, ICON_LAUNCHER, 13.0, pal.color("onPrimary", 0xff101418));
-        painter.text(pm, bx + 38.0, by + 14.0, "Infinite", 13.0, pal.fg());
+        painter.text(pm, bx + 38.0, by + 14.0, "Pulsar", 13.0, pal.fg());
         painter.text(pm, bx + 38.0, by + 27.0, "Shell", 9.5, pal.dim());
 
         // Tabs.

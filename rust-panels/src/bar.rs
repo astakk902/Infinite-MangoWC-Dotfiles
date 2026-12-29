@@ -25,11 +25,22 @@ pub fn bar_metrics(cfg: &Config) -> (u32, i32, i32, i32) {
             _ => 36,
         }
     };
+    let mut ez = 0;
     match cfg.bar.mode.as_str() {
-        "attached" => (base as u32, 0, 0, base),
+        "attached" => ez = base,
+        "frame" => ez = base + 10,
+        _ => {}
+    }
+    if cfg.bar.zone_enabled {
+        // Percentage (0-100) of the bar height used for the exclusive zone.
+        let pct = (cfg.bar.zone_pct.clamp(0.0, 100.0) / 100.0).min(1.0);
+        ez = (base as i64 * (pct * 100.0).round() as i64 / 100).max(0) as i32;
+    }
+    match cfg.bar.mode.as_str() {
+        "attached" => (base as u32, 0, 0, ez),
         "compact" => (base as u32, 6, 12, 0),
-        "frame" => (base as u32, 10, 10, base + 10),
-        _ => (base as u32, 8, 8, 0),
+        "frame" => (base as u32, 10, 10, ez),
+        _ => (base as u32, 8, 8, ez),
     }
 }
 

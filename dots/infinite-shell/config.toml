@@ -6,6 +6,8 @@ language = "pt-BR"
 [bar]
 mode = "floating"
 height = 0
+zone_enabled = false
+zone_pct = 100.0
 opacity = 0.8199999928474426
 radius = 14.0
 show_icons = true
@@ -25,7 +27,7 @@ right = [
 
 [dock]
 enabled = true
-auto_hide = false
+auto_hide = "hover"
 icon_size = 38
 magnify = true
 show_running = true

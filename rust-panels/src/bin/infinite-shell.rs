@@ -11,12 +11,13 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 fn version() -> &'static str {
-    env!("CARGO_PKG_VERSION")
+    // Shell branding: "Pulsar Shell" with version "Nebulosa V1.0".
+    "Nebulosa V1.0"
 }
 
 fn print_help() {
     println!(
-        "Infinite Shell {ver} — shell Wayland leve em Rust
+        "Pulsar Shell {ver} — shell Wayland leve em Rust
 
 USO:
   infinite-shell daemon                  inicia o daemon (barra, dock, moldura, overlay)
@@ -165,7 +166,7 @@ fn cmd_setup() -> Result<(), String> {
     let script = rust_panels::wallpaper::ensure_script();
     let wp_dir = config::wallpaper_dir(&cfg);
     let _ = std::fs::create_dir_all(&wp_dir);
-    println!("Infinite Shell — configuração");
+    println!("Pulsar Shell — configuração");
     println!("  config:    {} ({})", cfg_path.display(), if fresh { "criado" } else { "mantido" });
     println!("  paleta:    {}", config::palette_state_path().display());
     println!("  wallpaper: {}", config::wallpaper_state_path().display());

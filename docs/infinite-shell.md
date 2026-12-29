@@ -25,12 +25,16 @@ O código completo e a referência de todas as opções ficam em
 - Modos da barra: `floating` (ilhas), `frame` (barra em largura total com
   cantos arredondados concisos e faixas de moldura sutis nas bordas),
   `attached` (fixa no topo) e `compact`.
+- Zona exclusiva da barra: `bar.zone_enabled` + `bar.zone_pct` (0-100).
 - Widgets à esquerda/centro/direita: launcher, áreas de trabalho, janela
   ativa, música + letra (centro), CPU/RAM, volume, rede/Wi-Fi, bateria,
   relógio, clima e widgets personalizados.
 - Centro da barra: música com letra sincronizada; clicar abre a aba Música.
 - Dock inferior com ícones fixados/em execução, tamanho, opacidade, auto-hide
-  e efeito de ampliação configuráveis.
+  e efeito de ampliação configuráveis. Modos de auto-hide: `off`, `hover`
+  (padrão), `fullscreen`, `overlay` e `below`. Em `overlay`/`below` o dock
+  usa layer acima/abaixo das janelas; em `fullscreen` fica escondido enquanto
+  existir janela em tela cheia.
 - Moldura (`bar.mode = "frame"`) desenha faixas de gradiente sutis nas
   bordas, com cantos cortados (estilo Noctalia); a barra ocupa a largura
   total com cantos arredondados concisos.

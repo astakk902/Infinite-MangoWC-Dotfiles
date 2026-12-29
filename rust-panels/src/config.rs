@@ -85,7 +85,7 @@ pub fn current_wallpaper() -> Option<String> {
 /// The key is stored in config, `templates` are `[templates.*]` blocks in the
 /// user's matugen config.
 pub const PALETTE_APPS: &[(&str, &str, &str, &[&str])] = &[
-    ("shell", "Infinite Shell", "Barra, painéis e lockscreen", &["infinite_shell", "rust_panels"]),
+    ("shell", "Pulsar Shell", "Barra, painéis e lockscreen", &["infinite_shell", "rust_panels"]),
     ("foot", "Foot", "Terminal Wayland", &["foot", "foot_live"]),
     ("alacritty", "Alacritty", "Terminal GPU", &["alacritty"]),
     ("firefox", "Firefox (Pywalfox)", "Tema do navegador", &["firefox"]),
@@ -159,6 +159,10 @@ pub struct BarCfg {
     /// floating | frame | attached | compact
     pub mode: String,
     pub height: u32,
+    /// When true, the bar reserves part of its height as an exclusive zone.
+    pub zone_enabled: bool,
+    /// Percentage (0-100) of the bar height used for the exclusive zone.
+    pub zone_pct: f32,
     pub opacity: f32,
     pub radius: f32,
     pub show_icons: bool,
@@ -171,6 +175,8 @@ impl Default for BarCfg {
         Self {
             mode: "floating".into(),
             height: 0,
+            zone_enabled: false,
+            zone_pct: 100.0,
             opacity: 0.82,
             radius: 14.0,
             show_icons: true,
@@ -191,18 +197,48 @@ impl Default for BarCfg {
 #[serde(default)]
 pub struct DockCfg {
     pub enabled: bool,
-    pub auto_hide: bool,
+    /// "off" | "hover" | "fullscreen" | "overlay" | "below".
+    pub auto_hide: String,
     pub icon_size: u32,
     pub magnify: bool,
     pub show_running: bool,
     pub opacity: f32,
     pub pinned: Vec<String>,
 }
+/// Dock auto-hide mode.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DockAutoHide {
+    Off,
+    Hover,
+    Fullscreen,
+    Overlay,
+    Below,
+}
+impl DockAutoHide {
+    pub fn parse(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "off" => Self::Off,
+            "fullscreen" => Self::Fullscreen,
+            "overlay" => Self::Overlay,
+            "below" => Self::Below,
+            _ => Self::Hover,
+        }
+    }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Hover => "hover",
+            Self::Fullscreen => "fullscreen",
+            Self::Overlay => "overlay",
+            Self::Below => "below",
+        }
+    }
+}
 impl Default for DockCfg {
     fn default() -> Self {
         Self {
             enabled: true,
-            auto_hide: false,
+            auto_hide: "hover".into(),
             icon_size: 38,
             magnify: true,
             show_running: true,
