@@ -126,8 +126,10 @@ o painel de música. Cliques na barra usam o mesmo `Core` do daemon.
   fixados e em execução. Em modo `overlay`/`below` o dock usa layer acima/
   abaixo das janelas; em `fullscreen` fica escondido enquanto existir janela
   em tela cheia.
-- Launcher com layouts `grid`, `list`, `compact`, `spotlight` e `lateral`,
-  busca, cálculo simples e terminal configurável (`launcher.terminal`).
+- Launcher com layouts `grid`, `list`, `compact`, `spotlight`, `lateral`,
+  `docked` (estilo Windows: fileira horizontal de cards) e `rofi` (lista
+  centralizada compacta), busca, cálculo simples e terminal configurável
+  (`launcher.terminal`).
 - Overlay único com 7 abas:
   1. **Centro** — CPU/RAM/uptime/bateria, toggles de Wi-Fi, Bluetooth,
      microfone e som, modo de energia, modo leve, sliders de volume/brilho,

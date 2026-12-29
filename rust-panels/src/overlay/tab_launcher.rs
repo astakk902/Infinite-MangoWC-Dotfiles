@@ -100,15 +100,17 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
     let mut layout_y = 8.0f32;
 
     /* --------------------------- layout picker --------------------------- */
-    let layouts: [(&str, &str, &str); 5] = [
+    let layouts: [(&str, &str, &str); 7] = [
         ("grid", "Grade", ICON_DESKTOP),
         ("list", "Lista", ICON_SLIDERS),
         ("compact", "Compacto", ICON_MINUS),
         ("spotlight", "Spotlight", ICON_SEARCH),
         ("sidebar", "Lateral", ICON_FOLDER),
+        ("docked", "Docked (Windows)", ICON_DESKTOP),
+        ("rofi", "Rofi", ICON_SEARCH),
     ];
     let lgap = 8.0f32;
-    let lw = ((inner_w - lgap * 4.0) / 5.0).floor();
+    let lw = ((inner_w - lgap * 6.0) / 7.0).floor();
     for (i, (id, label, icon)) in layouts.iter().enumerate() {
         app.button(
             painter,
@@ -195,6 +197,51 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
                 }
                 let rows = (list.len() + 1) / 2;
                 content_bottom = results_top + rows as f32 * (row_h + row_gap);
+            }
+            "rofi" => {
+                // Rofi-like: compact centered columns.
+                let gap = 6.0f32;
+                let col_w = (inner_w - gap) / 2.0;
+                let row_h = 30.0f32;
+                let row_gap = 5.0f32;
+                let x0 = pad + (inner_w - col_w * 2.0 - gap) / 2.0;
+                for (i, a) in list.iter().enumerate() {
+                    let col = i % 2;
+                    let row = i / 2;
+                    let x = x0 + col as f32 * (col_w + gap);
+                    let y = res_y + row as f32 * (row_h + row_gap);
+                    let idx = app.hits.len();
+                    let hover = app.hover == Some(idx);
+                    let selected = i == app.launcher_sel;
+                    draw_card(pm, &pal, x, y, col_w, row_h, 8.0, selected, hover && !selected);
+                    app_icon(painter, pm, &pal, x + 8.0, y + 6.0, 20.0, a);
+                    let name = fit_text(painter, &a.name, 9.5, col_w - 56.0);
+                    painter.text_top(pm, x + 34.0, y + 11.0, &name, 9.5, pal.fg());
+                    app.hit(x, y, col_w, row_h, Act::Launch(a.id.clone()));
+                    draw_pin(app, painter, pm, x + col_w - 24.0, y + 7.0, &a.id);
+                }
+                let rows = (list.len() + 1) / 2;
+                content_bottom = results_top + rows as f32 * (row_h + row_gap);
+            }
+            "docked" => {
+                // Windows-like: results in a single horizontal strip.
+                let row_h = 34.0f32;
+                let n = list.len() as f32;
+                let cw = ((inner_w - pad * 2.0 - 8.0 * (n - 1.0)) / n).max(90.0);
+                for (i, a) in list.iter().enumerate() {
+                    let x = pad + i as f32 * (cw + 8.0);
+                    let y = res_y;
+                    let idx = app.hits.len();
+                    let hover = app.hover == Some(idx);
+                    let selected = i == app.launcher_sel;
+                    draw_card(pm, &pal, x, y, cw, row_h, 10.0, selected, hover && !selected);
+                    app_icon(painter, pm, &pal, x + 8.0, y + 6.0, 22.0, a);
+                    let name = fit_text(painter, &a.name, 9.5, cw - 48.0);
+                    painter.text_top(pm, x + 34.0, y + 11.0, &name, 9.5, pal.fg());
+                    app.hit(x, y, cw, row_h, Act::Launch(a.id.clone()));
+                    draw_pin(app, painter, pm, x + cw - 24.0, y + 7.0, &a.id);
+                }
+                content_bottom = results_top + row_h + 12.0;
             }
             "spotlight" => {
                 let max_w = inner_w.min(580.0);

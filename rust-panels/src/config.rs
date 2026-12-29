@@ -465,7 +465,7 @@ impl Config {
         if self.dock.icon_size > 64 {
             self.dock.icon_size = 64;
         }
-        if !["grid", "list", "compact", "spotlight", "sidebar"].contains(&self.launcher.layout.as_str()) {
+        if !["grid", "list", "compact", "spotlight", "sidebar", "docked", "rofi"].contains(&self.launcher.layout.as_str()) {
             self.launcher.layout = "grid".into();
         }
         if !["economy", "balanced", "performance"].contains(&self.power.mode.as_str()) {
