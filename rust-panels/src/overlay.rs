@@ -9,6 +9,7 @@ mod tab_music;
 mod tab_profile;
 mod tab_system;
 mod tab_widgets;
+mod tab_settings;
 
 use crate::core::{local_time, Core, RevWatch, TABS};
 use crate::draw::{fill_round_rect, stroke_round_rect, Painter};
@@ -28,7 +29,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tiny_skia::{Color, Pixmap};
 
-pub(crate) const TAB_COUNT: usize = 9;
+pub(crate) const TAB_COUNT: usize = 30;
 
 #[derive(Clone, Debug)]
 pub(crate) enum Act {
@@ -92,6 +93,9 @@ pub(crate) enum Act {
     StoreRefresh,
     StoreInstall(String, String),
     CustomRemove(String),
+    // Generic settings (25-session spec)
+    ToggleSetting(String),
+    SetSettingText(String, String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -180,6 +184,7 @@ pub(crate) struct OverlayApp {
     pw_result: Arc<Mutex<Option<Result<(), String>>>>,
     pub(crate) wallpage: usize,
     pub(crate) icon_theme: String,
+    sidebar_scroll: f32,
     last_tab: usize,
     pub(crate) confirm_power: Option<String>,
     pub(crate) users: Vec<profile::SystemUser>,
@@ -239,6 +244,7 @@ impl OverlayApp {
             pw_msg: None,
             pw_result: Arc::new(Mutex::new(None)),
             wallpage: 0,
+            sidebar_scroll: 0.0,
             last_tab: tab,
             confirm_power: None,
             users,
@@ -617,6 +623,30 @@ impl OverlayApp {
             Act::SetIconTheme(s) => {
                 self.icon_theme = s.clone();
                 self.core.update_config(|c| c.launcher.icon_theme = s, false);
+            }
+            Act::ToggleSetting(key) => {
+                self.core.update_config(|c| {
+                    match key.as_str() {
+                        "fx.animations" | "a11y.reduce_motion" => {
+                            c.general.animations = !c.general.animations;
+                        }
+                        "net.wifi" => { /* toggled via rfkill/nmcli elsewhere; keep as setting */ 
+                            let v = c.settings.get(&key).copied().unwrap_or(false);
+                            c.settings.insert(key.clone(), !v);
+                        }
+                        "pwr.auto_suspend" => {
+                            let v = c.settings.get(&key).copied().unwrap_or(false);
+                            c.settings.insert(key.clone(), !v);
+                        }
+                        _ => {
+                            let v = c.settings.get(&key).copied().unwrap_or(false);
+                            c.settings.insert(key, !v);
+                        }
+                    }
+                }, false);
+            }
+            Act::SetSettingText(key, val) => {
+                self.core.update_config(|c| { c.settings.insert(key, val == "true"); }, false);
             }
             Act::ToggleDock => self.core.update_config(|c| c.dock.enabled = !c.dock.enabled, false),
             Act::SetDockAutoHide(s) => {
@@ -1022,13 +1052,42 @@ impl OverlayApp {
         painter.text(pm, bx + 38.0, by + 14.0, "Pulsar", 13.0, pal.fg());
         painter.text(pm, bx + 38.0, by + 27.0, "Shell", 9.5, pal.dim());
 
-        // Tabs.
+        // Tabs (scrollable sidebar).
         let tab_x = cx + 10.0;
         let tab_w = side_w - 20.0;
-        let tab_h = 38.0;
-        let mut ty = cy + 68.0;
+        let tab_h = 28.0f32;
+        let tab_step = tab_h + 2.0;
+        let side_top = cy + 64.0;
+        let side_bottom = cy + card_h - 64.0;
+        let side_h = (side_bottom - side_top).max(40.0);
+        let total_h = TABS.len() as f32 * tab_step + 6.0 * 18.0;
+        let max_side_scroll = (total_h - side_h).max(0.0);
+        if self.sidebar_scroll > max_side_scroll { self.sidebar_scroll = max_side_scroll; }
+        if self.sidebar_scroll < 0.0 { self.sidebar_scroll = 0.0; }
+        let mut ty = side_top - self.sidebar_scroll;
+        let group_of = |i: usize| -> Option<&'static str> {
+            match i {
+                1 => Some("PERSONALIZAÇÃO"),
+                6 => Some("AMBIENTE DE TRABALHO"),
+                11 => Some("DISPOSITIVOS"),
+                16 => Some("SISTEMA"),
+                21 => Some("GERENCIAMENTO"),
+                26 => Some("SHELL"),
+                _ => None,
+            }
+        };
         for (i, (id, label, glyph)) in TABS.iter().enumerate() {
             let _ = id;
+            if let Some(g) = group_of(i) {
+                let gy = ty;
+                ty += 18.0;
+                if gy + 14.0 >= side_top && gy <= side_bottom {
+                    painter.text_top(pm, tab_x + 4.0, gy + 2.0, g, 7.5, pal.dim());
+                }
+            }
+            let row_y = ty;
+            ty += tab_step;
+            if row_y + tab_h < side_top || row_y > side_bottom { continue; }
             let idx = self.hits.len();
             let hover = self.hover == Some(idx);
             let active = i == cur;
@@ -1040,13 +1099,23 @@ impl OverlayApp {
                 Color::TRANSPARENT
             };
             if active || hover {
-                fill_round_rect(pm, tab_x, ty, tab_w, tab_h, 11.0, bg);
+                fill_round_rect(pm, tab_x, row_y, tab_w, tab_h, 9.0, bg);
             }
             let col = if active { pal.color("onPrimary", 0xff101418) } else { pal.fg() };
-            draw_icon_box(painter, pm, tab_x + 21.0, ty + tab_h / 2.0, glyph, 13.0, col);
-            painter.text(pm, tab_x + 38.0, ty + tab_h / 2.0 + painter.ascent(11.5) * 0.35, label, 11.5, col);
-            self.hit_screen(tab_x, ty, tab_w, tab_h, Act::Tab(i));
-            ty += tab_h + 4.0;
+            draw_icon_box(painter, pm, tab_x + 18.0, row_y + tab_h / 2.0, glyph, 11.0, col);
+            let lbl = fit_text(painter, label, 9.5, tab_w - 34.0);
+            painter.text(pm, tab_x + 34.0, row_y + tab_h / 2.0 + painter.ascent(9.5) * 0.35, &lbl, 9.5, col);
+            self.hit_screen(tab_x, row_y, tab_w, tab_h, Act::Tab(i));
+        }
+        // Sidebar scroll indicator
+        if max_side_scroll > 1.0 {
+            let track_x = cx + side_w - 5.0;
+            let track_h = side_h;
+            fill_round_rect(pm, track_x, side_top, 2.0, track_h, 1.0, with_alpha_value(pal.fg(), 0.08));
+            let view_frac = (side_h / (side_h + max_side_scroll)).clamp(0.08, 1.0);
+            let thumb_h = (track_h * view_frac).max(16.0);
+            let thumb_y = side_top + (self.sidebar_scroll / max_side_scroll) * (track_h - thumb_h);
+            fill_round_rect(pm, track_x, thumb_y, 2.0, thumb_h, 1.0, with_alpha_value(pal.primary(), 0.65));
         }
 
         // Sidebar footer: profile.
@@ -1058,7 +1127,7 @@ impl OverlayApp {
         draw_text_center(painter, pm, tab_x + 20.0, fy + 12.5, &init, 11.0, pal.color("onPrimary", 0xff101418));
         let shown = fit_text(painter, &name, 10.5, tab_w - 48.0);
         painter.text(pm, tab_x + 38.0, fy + 24.0, &shown, 10.5, pal.fg());
-        self.hit_screen(tab_x, fy, tab_w, 40.0, Act::Tab(5));
+        self.hit_screen(tab_x, fy, tab_w, 40.0, Act::Tab(27));
 
         // Header.
         let main_x = cx + side_w + 1.0;
@@ -1067,17 +1136,39 @@ impl OverlayApp {
         let (_, title, _) = TABS[cur];
         let subtitles = [
             "Controles rápidos, mídia, clima e desempenho",
-            "Player completo, letras, equalizador, wallpapers e previsão semanal",
-            "Paleta, animações, barra, dock e aplicativos",
-            "Lançador de aplicativos com layouts configuráveis",
-            "Energia, modo leve, informações e ações do sistema",
-            "Perfil, avatar, usuários e troca de senha",
-            "Widgets da barra e loja de widgets da comunidade",
-            "Dock: apps fixados, opacidade, tamanho e modo de auto-hide",
-            "Bar: zona exclusiva da barra (ativa e percentual)",
+            "Paleta, tema, ícones, barra, dock e animações",
+            "Imagem, slides, ajuste e comportamento do wallpaper",
+            "Posição, tamanho, opacidade e zona exclusiva da barra",
+            "Posição, auto-hide, tamanho e apps fixados",
+            "Tema, tamanho e comportamento do cursor",
+            "Ícones, grade e comportamento da área de trabalho",
+            "Quantidade, navegação e comportamento dos workspaces",
+            "Foco, tiling, gaps e regras de janelas",
+            "Duração, curvas, blur, sombras e transições",
+            "Layouts, busca e comportamento do launcher",
+            "Resolução, escala, orientação e luz noturna",
+            "Layout, repetição e atalhos",
+            "Velocidade, rolagem e gestos",
+            "Saída, entrada, volume e sons",
+            "Wi-Fi, Bluetooth, VPN e DNS",
+            "Regras, DND e histórico de notificações",
+            "Perfis de energia e suspensão",
+            "Bloqueio, permissões e privacidade",
+            "Contraste, texto e redução de animações",
+            "Idioma, formatos e fuso horário",
+            "Plugins, repositórios e permissões",
+            "Apps padrão, autostart e associações",
+            "Login, sessão e serviços do shell",
+            "Logs, renderização, debug e reset",
+            "Versão, licença e informações do Pulsar Shell",
+            "Player, letras, equalizador e wallpapers",
+            "Nome, avatar, usuários e senha",
+            "Widgets da barra e loja de widgets",
+            "Informações, energia e ações do sistema",
         ];
+
         painter.text(pm, main_x + 22.0, cy + 24.0, title, 16.0, pal.fg());
-        painter.text(pm, main_x + 22.0, cy + 41.0, subtitles[cur], 9.5, pal.dim());
+        painter.text(pm, main_x + 22.0, cy + 41.0, subtitles.get(cur).copied().unwrap_or(""), 9.5, pal.dim());
 
         // Header clock + buttons.
         let t = local_time();
@@ -1130,15 +1221,36 @@ impl OverlayApp {
             cpm_owned.fill(Color::TRANSPARENT);
             match cur {
                 0 => tab_control::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
-                1 => tab_music::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
-                2 => tab_appearance::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
-                3 => tab_launcher::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
-                4 => tab_system::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
-                5 => tab_profile::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
-                6 => tab_widgets::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
-                7 => tab_dock::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
-                8 => tab_bar::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
-                _ => tab_widgets::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
+                1 => tab_appearance::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
+                2 => tab_settings::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32, "wallpaper", cur),
+                3 => tab_bar::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
+                4 => tab_dock::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
+                5 => tab_settings::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32, "cursor", cur),
+                6 => tab_settings::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32, "desktop", cur),
+                7 => tab_settings::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32, "workspaces", cur),
+                8 => tab_settings::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32, "windows", cur),
+                9 => tab_settings::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32, "effects", cur),
+                10 => tab_launcher::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
+                11 => tab_settings::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32, "monitors", cur),
+                12 => tab_settings::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32, "keyboard", cur),
+                13 => tab_settings::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32, "mouse", cur),
+                14 => tab_settings::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32, "audio", cur),
+                15 => tab_settings::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32, "network", cur),
+                16 => tab_settings::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32, "notifications", cur),
+                17 => tab_settings::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32, "power", cur),
+                18 => tab_settings::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32, "privacy", cur),
+                19 => tab_settings::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32, "accessibility", cur),
+                20 => tab_settings::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32, "language", cur),
+                21 => tab_settings::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32, "extensions", cur),
+                22 => tab_settings::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32, "apps", cur),
+                23 => tab_settings::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32, "session", cur),
+                24 => tab_settings::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32, "advanced", cur),
+                25 => tab_settings::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32, "about", cur),
+                26 => tab_music::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
+                27 => tab_profile::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
+                28 => tab_widgets::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
+                29 => tab_system::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
+                _ => tab_control::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
             }
             pm.draw_pixmap(
                 content_x as i32,
@@ -1252,6 +1364,9 @@ impl crate::shell::App for OverlayApp {
         let (ox, oy) = self.content_origin;
         let (cw, ch) = self.content_size;
         let (px, py) = self.pointer;
+        let (cx, cy, card_w, card_h) = self.card_rect;
+        let side_w = if card_w < 780.0 { 146.0 } else { 176.0 };
+        let in_sidebar = px >= cx && px <= cx + side_w && py >= cy && py <= cy + card_h;
         // Some compositors only send axis to the surface without prior motion;
         // if the pointer is unknown, scroll the active tab anyway.
         let in_content = if px < 0.0 {
@@ -1260,7 +1375,24 @@ impl crate::shell::App for OverlayApp {
             px >= ox && px <= ox + cw && py >= oy && py <= oy + ch
         };
         let delta = if dy.abs() > dx.abs() { dy } else { dx };
-        if in_content && delta != 0.0 && self.drag.is_none() {
+        if delta == 0.0 || self.drag.is_some() {
+            return false;
+        }
+        if in_sidebar && !in_content {
+            let step = delta as f32;
+            let side_top = cy + 64.0;
+            let side_bottom = cy + card_h - 64.0;
+            let side_h = (side_bottom - side_top).max(40.0);
+            let total_h = TABS.len() as f32 * 30.0 + 6.0 * 18.0;
+            let max = (total_h - side_h).max(0.0);
+            let next = (self.sidebar_scroll + step * 0.55).clamp(0.0, max);
+            if (next - self.sidebar_scroll).abs() > 0.01 {
+                self.sidebar_scroll = next;
+                return true;
+            }
+            return false;
+        }
+        if in_content {
             let step = delta as f32;
             let max = self.max_scroll[cur];
             let next = (self.scroll[cur] + step * 0.55).clamp(0.0, max);

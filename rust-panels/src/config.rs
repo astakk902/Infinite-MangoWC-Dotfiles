@@ -118,6 +118,8 @@ pub struct Config {
     pub widgets: WidgetsCfg,
     pub lock: LockCfg,
     pub store: StoreCfg,
+    /// Generic toggle settings for the 25-session spec (key -> enabled).
+    pub settings: std::collections::BTreeMap<String, bool>,
 }
 
 impl Default for Config {
@@ -136,6 +138,7 @@ impl Default for Config {
             widgets: WidgetsCfg::default(),
             lock: LockCfg::default(),
             store: StoreCfg::default(),
+            settings: std::collections::BTreeMap::new(),
         }
     }
 }
