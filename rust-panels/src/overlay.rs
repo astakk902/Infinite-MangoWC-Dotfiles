@@ -2,7 +2,9 @@
 
 mod tab_appearance;
 mod tab_control;
+mod tab_dock;
 mod tab_launcher;
+mod tab_bar;
 mod tab_music;
 mod tab_profile;
 mod tab_system;
@@ -26,7 +28,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tiny_skia::{Color, Pixmap};
 
-pub(crate) const TAB_COUNT: usize = 7;
+pub(crate) const TAB_COUNT: usize = 9;
 
 #[derive(Clone, Debug)]
 pub(crate) enum Act {
@@ -58,6 +60,9 @@ pub(crate) enum Act {
     ApplyHex,
     SetAnimation(String),
     SetBarMode(String),
+    SetBarZone(bool),
+    SetBarZonePct(f32),
+    SetIconTheme(String),
     ToggleDock,
     SetDockAutoHide(String),
     DockMagnify,
@@ -174,6 +179,7 @@ pub(crate) struct OverlayApp {
     pub(crate) pw_msg: Option<(bool, String)>,
     pw_result: Arc<Mutex<Option<Result<(), String>>>>,
     pub(crate) wallpage: usize,
+    pub(crate) icon_theme: String,
     last_tab: usize,
     pub(crate) confirm_power: Option<String>,
     pub(crate) users: Vec<profile::SystemUser>,
@@ -195,6 +201,7 @@ impl OverlayApp {
             core,
             stop,
             watch: RevWatch::default(),
+            icon_theme: cfg.launcher.icon_theme.clone(),
             cfg,
             pal,
             hits: Vec::new(),
@@ -600,6 +607,16 @@ impl OverlayApp {
             }
             Act::SetBarMode(m) => {
                 self.core.update_config(|c| c.bar.mode = m, false);
+            }
+            Act::SetBarZone(b) => {
+                self.core.update_config(|c| c.bar.zone_enabled = b, false);
+            }
+            Act::SetBarZonePct(v) => {
+                self.core.update_config(|c| c.bar.zone_pct = v.clamp(0.0, 100.0), false);
+            }
+            Act::SetIconTheme(s) => {
+                self.icon_theme = s.clone();
+                self.core.update_config(|c| c.launcher.icon_theme = s, false);
             }
             Act::ToggleDock => self.core.update_config(|c| c.dock.enabled = !c.dock.enabled, false),
             Act::SetDockAutoHide(s) => {
@@ -1056,6 +1073,8 @@ impl OverlayApp {
             "Energia, modo leve, informações e ações do sistema",
             "Perfil, avatar, usuários e troca de senha",
             "Widgets da barra e loja de widgets da comunidade",
+            "Dock: apps fixados, opacidade, tamanho e modo de auto-hide",
+            "Bar: zona exclusiva da barra (ativa e percentual)",
         ];
         painter.text(pm, main_x + 22.0, cy + 24.0, title, 16.0, pal.fg());
         painter.text(pm, main_x + 22.0, cy + 41.0, subtitles[cur], 9.5, pal.dim());
@@ -1116,6 +1135,9 @@ impl OverlayApp {
                 3 => tab_launcher::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
                 4 => tab_system::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
                 5 => tab_profile::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
+                6 => tab_widgets::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
+                7 => tab_dock::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
+                8 => tab_bar::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
                 _ => tab_widgets::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
             }
             pm.draw_pixmap(

@@ -441,8 +441,69 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
             9.0,
         );
     }
-    layout_y += dock_h + 12.0;
+    /* ------------------------------- ícones ---------------------------- */
+    let y_ico = layout_y + oy;
+    let ico_h = 150.0f32;
+    app.section(pm, card_x, y_ico, card_w, ico_h, Some("Ícones"), painter);
+    let icon_opts: [(&str, &str); 5] = [
+        ("padrão", "Padrão"),
+        ("material", "Material"),
+        ("feather", "Feather"),
+        ("octicons", "Octicons"),
+        ("liquid glass", "Liquid Glass"),
+    ];
+    let iw = (inner_w - 4.0 * 8.0) / 5.0;
+    for (i, (id, label)) in icon_opts.iter().enumerate() {
+        let on = app.icon_theme == *id;
+        app.button(
+            painter,
+            pm,
+            inner_x + i as f32 * (iw + 8.0),
+            y_ico + 38.0,
+            iw,
+            28.0,
+            label,
+            None,
+            on,
+            Some(Act::SetIconTheme((*id).to_string())),
+            9.0,
+        );
+    }
+    if app.icon_theme == "liquid glass" {
+        // Liquid glass preview: frosted translucent rounded surface.
+        let gx = inner_x + 8.0;
+        let gy = y_ico + 96.0;
+        gradient_round_rect(
+            pm,
+            gx,
+            gy,
+            56.0,
+            56.0,
+            16.0,
+            with_alpha_value(pal.primary(), 0.35),
+            with_alpha_value(pal.border_strong(), 0.7),
+        );
+        fill_round_rect(
+            pm,
+            gx,
+            gy,
+            56.0,
+            56.0,
+            16.0,
+            with_alpha_value(pal.primary(), 0.10),
+        );
+        stroke_round_rect(
+            pm,
+            gx,
+            gy,
+            56.0,
+            56.0,
+            16.0,
+            1.5,
+            with_alpha_value(pal.border_strong(), 0.5),
+        );
+    }
+    layout_y += ico_h + 12.0;
 
     app.max_scroll[2] = (layout_y - h).max(0.0);
-    let _ = stroke_round_rect;
 }

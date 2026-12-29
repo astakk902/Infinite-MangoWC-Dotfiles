@@ -337,13 +337,15 @@ impl Default for MusicCfg {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LauncherCfg {
-    /// grid | list | compact | spotlight | sidebar
+    /// grid | list | compact | spotlight | sidebar | docked | rofi
     pub layout: String,
     pub terminal: String,
+    /// Icon theme name (padrão, material, feather, octicons, liquid glass).
+    pub icon_theme: String,
 }
 impl Default for LauncherCfg {
     fn default() -> Self {
-        Self { layout: "grid".into(), terminal: "foot".into() }
+        Self { layout: "grid".into(), terminal: "foot".into(), icon_theme: "padrão".into() }
     }
 }
 

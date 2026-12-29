@@ -28,6 +28,8 @@ pub const TABS: &[(&str, &str, &str)] = &[
     ("system", "Sistema", "\u{f0e4}"),
     ("profile", "Perfil", "\u{f007}"),
     ("widgets", "Widgets", "\u{f009}"),
+    ("dock", "Dock", "\u{f108}"),
+    ("bar", "Bar", "\u{f1de}"),
 ];
 
 pub fn tab_index(name: &str) -> Option<usize> {

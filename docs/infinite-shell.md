@@ -14,7 +14,7 @@ O código completo e a referência de todas as opções ficam em
 
 | Binário | Função |
 | --- | --- |
-| `infinite-shell` | CLI + daemon: barra, dock, moldura e overlay com 7 abas |
+| `infinite-shell` | CLI + daemon: barra, dock, moldura e overlay com 9 abas |
 | `infinite-lock` | Lockscreen Caelestia (`--greeter` para seletor de usuários) |
 | `infinite-installer` | Instalador TUI universal com sudo único |
 | `wallpaper-picker` | Seletor de wallpapers transparente (`SUPER+W`) |
@@ -39,7 +39,7 @@ O código completo e a referência de todas as opções ficam em
   bordas, com cantos cortados (estilo Noctalia); a barra ocupa a largura
   total com cantos arredondados concisos.
 
-### Overlay (7 abas)
+### Overlay (9 abas)
 
 `SUPER+P` ou clique no widget de sistema abre o panel; `SUPER+D` abre direto
 no Launcher. Abas:
@@ -51,7 +51,8 @@ no Launcher. Abas:
    equalizador (8 presets + Cava) e grade de wallpapers com thumbnails.
 3. **Aparência** — paleta Matugen (claro/escuro, esquema, fonte wallpaper/cor,
    cor personalizada, contraste, modo adaptativo, apps que recebem a paleta),
-   animação/duração/FPS do wallpaper, modo da barra e dock.
+   animação/duração/FPS do wallpaper, modo da barra, dock e opções de ícones
+   (Padrão, Material, Feather, Octicons e Liquid Glass).
 4. **Launcher** — layouts `grid`, `list`, `compact`, `spotlight` e `lateral`,
    busca e terminal configurável.
 5. **Sistema** — informações do sistema, RAM do shell, modos de energia
@@ -61,6 +62,10 @@ no Launcher. Abas:
    troca de senha via PAM.
 7. **Widgets** — organizar widgets da barra e loja de widgets (catálogo local +
    índice remoto em `store.index_url`).
+8. **Dock** — customização dedicada do dock: ativar, ampliar, apps abertos,
+   modo de auto-hide, opacidade, tamanho dos ícones, fixados e adicionar apps.
+9. **Bar** — barra superior: modos, opacidade, arredondamento, zona exclusiva
+   (`zone_enabled`) e percentual da zona (`zone_pct`).
 
 ### Paleta adaptativa
 

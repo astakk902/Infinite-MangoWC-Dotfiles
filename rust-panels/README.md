@@ -14,7 +14,7 @@ inteiro aberto.
 
 | Binário | Função |
 | --- | --- |
-| `infinite-shell` | CLI + daemon multi-superfície (barra, dock, moldura e overlay com 7 abas) |
+| `infinite-shell` | CLI + daemon multi-superfície (barra, dock, moldura e overlay com 9 abas) |
 | `infinite-lock` | Lockscreen estilo Caelestia e modo greeter (`--greeter`) |
 | `infinite-installer` | Instalador TUI universal (distro, init, libc, pacotes, integração) |
 | `wallpaper-picker` | Seletor de wallpapers transparente (`SUPER+W`) |
@@ -130,7 +130,7 @@ o painel de música. Cliques na barra usam o mesmo `Core` do daemon.
   `docked` (estilo Windows: fileira horizontal de cards) e `rofi` (lista
   centralizada compacta), busca, cálculo simples e terminal configurável
   (`launcher.terminal`).
-- Overlay único com 7 abas:
+- Overlay único com 9 abas:
   1. **Centro** — CPU/RAM/uptime/bateria, toggles de Wi-Fi, Bluetooth,
      microfone e som, modo de energia, modo leve, sliders de volume/brilho,
      agora tocando, clima atual e previsão semanal com sensação térmica,
@@ -142,7 +142,8 @@ o painel de música. Cliques na barra usam o mesmo `Core` do daemon.
   3. **Aparência** — paleta Matugen (modo claro/escuro, esquema, fonte
      wallpaper/cor fixa, cor personalizada, contraste, modo adaptativo,
      seleção de apps que recebem a paleta), animação/duração/FPS da troca de
-     wallpaper, modo da barra e opções do dock;
+     wallpaper, modo da barra, opções do dock e opções de ícones
+     (Padrão, Material, Feather, Octicons e Liquid Glass);
   4. **Launcher** — escolha do layout e busca/teste do launcher;
   5. **Sistema** — informações do hardware/sistema/RAM do shell, modos de
      energia (`economy`/`balanced`/`performance`), modos leves
@@ -152,7 +153,12 @@ o painel de música. Cliques na barra usam o mesmo `Core` do daemon.
      usuários do sistema e troca de senha via PAM;
   7. **Widgets** — organizar widgets da barra (esquerda/centro/direita) e
      loja de widgets com catálogo pronto + índice remoto configurável em
-     `store.index_url`.
+     `store.index_url`;
+  8. **Dock** — customização dedicada do dock: ativar, ampliar, apps abertos,
+     modo de auto-hide, opacidade, tamanho dos ícones, fixados e adicionar
+     aplicativos;
+  9. **Bar** — barra superior: modos, opacidade, arredondamento, zona
+     exclusiva (`zone_enabled`) e percentual da zona (`zone_pct`).
 
 O overlay fecha com `Esc`, botão direito, clique fora ou pelo IPC. O teclado
 só é capturado exclusivamente enquanto ele está aberto.
