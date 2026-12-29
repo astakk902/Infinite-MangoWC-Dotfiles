@@ -22,16 +22,18 @@ O código completo e a referência de todas as opções ficam em
 
 ### Barra, dock e moldura
 
-- Modos da barra: `floating` (ilhas), `frame` (barra + faixas nas quatro
-  bordas), `attached` (fixa no topo) e `compact`.
+- Modos da barra: `floating` (ilhas), `frame` (barra em largura total com
+  cantos arredondados concisos e faixas de moldura sutis nas bordas),
+  `attached` (fixa no topo) e `compact`.
 - Widgets à esquerda/centro/direita: launcher, áreas de trabalho, janela
   ativa, música + letra (centro), CPU/RAM, volume, rede/Wi-Fi, bateria,
   relógio, clima e widgets personalizados.
 - Centro da barra: música com letra sincronizada; clicar abre a aba Música.
 - Dock inferior com ícones fixados/em execução, tamanho, opacidade, auto-hide
   e efeito de ampliação configuráveis.
-- Moldura (`bar.mode = "frame"`) desenha faixas de contorno nas bordas,
-  recriadas quando o tema/geometria muda.
+- Moldura (`bar.mode = "frame"`) desenha faixas de gradiente sutis nas
+  bordas, com cantos cortados (estilo Noctalia); a barra ocupa a largura
+  total com cantos arredondados concisos.
 
 ### Overlay (7 abas)
 

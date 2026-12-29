@@ -88,13 +88,19 @@ pub fn draw_card(
     let base = if active {
         mix(pal.surface(), pal.primary(), 0.14)
     } else if hover {
-        mix(pal.surface(), pal.fg(), 0.06)
+        mix(pal.surface(), pal.primary(), 0.07)
     } else {
         pal.surface()
     };
-    fill_round_rect(pm, x, y, w, h, radius, with_alpha_value(base, 0.92));
+    // Soft fake shadow: three stacked dark layers, strongest at the top.
+    for (i, a) in [(6.0f32, 0.10f32), (3.0, 0.12), (1.0, 0.16)] {
+        fill_round_rect(pm, x, y + i * 0.6, w, h, radius, Color::from_rgba8(0, 0, 0, (a * 255.0) as u8));
+    }
+    fill_round_rect(pm, x, y, w, h, radius, with_alpha_value(base, 0.94));
     if active {
         stroke_round_rect(pm, x + 0.5, y + 0.5, w - 1.0, h - 1.0, radius, 1.4, with_alpha_value(pal.primary(), 0.85));
+    } else if hover {
+        stroke_round_rect(pm, x + 0.5, y + 0.5, w - 1.0, h - 1.0, radius, 1.2, with_alpha_value(pal.primary(), 0.55));
     } else {
         stroke_round_rect(pm, x + 0.5, y + 0.5, w - 1.0, h - 1.0, radius, 1.0, pal.border());
     }
@@ -114,8 +120,9 @@ pub fn draw_panel_bg(
     for (i, a) in [(6.0f32, 0.10f32), (3.0, 0.12), (1.0, 0.16)] {
         fill_round_rect(pm, x, y + i * 0.6, w, h, radius, Color::from_rgba8(0, 0, 0, (a * 255.0) as u8));
     }
-    let bg = with_alpha(pal.bg_strong(), opacity);
-    fill_round_rect(pm, x, y, w, h, radius, bg);
+    let top = with_alpha(pal.bg_strong(), opacity);
+    let bottom = with_alpha(pal.bg(), opacity);
+    gradient_round_rect(pm, x, y, w, h, radius, top, bottom);
     stroke_round_rect(pm, x + 0.5, y + 0.5, w - 1.0, h - 1.0, radius, 1.0, pal.border_strong());
 }
 

@@ -39,11 +39,11 @@ pinned = [
 ]
 
 [palette]
-adaptive = true
+adaptive = false
 mode = "dark"
-scheme = "scheme-tonal-spot"
-source = "wallpaper"
-color = "#a0cafd"
+scheme = "scheme-monochrome"
+source = "color"
+color = "#f1b7c3"
 contrast = 0.0
 enabled_apps = [
     "shell",
@@ -72,8 +72,8 @@ show_week = true
 
 [music]
 show_lyrics = true
-equalizer_preset = "flat"
-eq_enabled = false
+equalizer_preset = "electronic"
+eq_enabled = true
 preferred_player = ""
 
 [launcher]
@@ -85,7 +85,7 @@ mode = "balanced"
 light_mode = "normal"
 
 [profile]
-name = ""
+name = "qprisma"
 avatar = ""
 
 [widgets]

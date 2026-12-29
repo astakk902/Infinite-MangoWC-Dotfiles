@@ -1,15 +1,16 @@
 //! Decorative frame strips around the screen edges for bar mode "frame".
 
 use crate::core::{Core, RevWatch};
-use crate::draw::{fill_round_rect, Painter};
+use crate::draw::Painter;
 use crate::palette::ShellPalette;
-use crate::ui::with_alpha_value;
 use sctk::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tiny_skia::Pixmap;
 
 pub const THICKNESS: u32 = 5;
+/// Corner cut of the screen frame strips (concave style).
+pub const FRAME_CORNER: f32 = 14.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Edge {
@@ -17,6 +18,24 @@ pub enum Edge {
     Bottom,
     Left,
     Right,
+}
+
+/// Writes one pixel of a frame strip in `pal.primary` with the given alpha.
+fn set_frame_pixel(
+    data: &mut [u8],
+    wd: usize,
+    x: usize,
+    y: usize,
+    pal: &ShellPalette,
+    a: f32,
+) {
+    let i = (y * wd + x) * 4;
+    let c = pal.primary();
+    let av = a.clamp(0.0, 1.0);
+    data[i] = (c.red() * av).round() as u8;
+    data[i + 1] = (c.green() * av).round() as u8;
+    data[i + 2] = (c.blue() * av).round() as u8;
+    data[i + 3] = (av * 255.0).round() as u8;
 }
 
 pub struct FrameApp {
@@ -39,22 +58,45 @@ impl crate::shell::App for FrameApp {
         let pal = &self.pal;
         let w = pm.width() as f32;
         let h = pm.height() as f32;
-        let base = with_alpha_value(pal.primary(), 0.62);
-        let highlight = with_alpha_value(pal.tertiary(), 0.5);
         let _ = painter;
+        let t = THICKNESS as f32;
+        let r = FRAME_CORNER;
+        let wd = pm.width() as usize;
+        let data = pm.data_mut();
         match self.edge {
             Edge::Top | Edge::Bottom => {
-                fill_round_rect(pm, 0.0, 0.0, w, h, 0.0, base);
-                // Brighter center fade via three segments.
-                let seg = w / 6.0;
-                fill_round_rect(pm, seg, 0.0, seg * 4.0, h, 0.0, highlight);
-                fill_round_rect(pm, seg * 2.0, 0.0, seg * 2.0, h, 0.0, with_alpha_value(pal.primary(), 0.85));
+                for y in 0..THICKNESS as usize {
+                    for x in 0..wd {
+                        let xv = x as f32;
+                        if xv < r || (wd as f32 - xv) < r {
+                            continue;
+                        }
+                        let f = if self.edge == Edge::Top {
+                            (y as f32 + 0.5) / t
+                        } else {
+                            ((h - y as f32) + 0.5) / t
+                        };
+                        let a = 0.55 + (0.04 - 0.55) * f;
+                        set_frame_pixel(data, wd, x, y, pal, a);
+                    }
+                }
             }
             Edge::Left | Edge::Right => {
-                fill_round_rect(pm, 0.0, 0.0, w, h, 0.0, base);
-                let seg = h / 6.0;
-                fill_round_rect(pm, 0.0, seg, w, seg * 4.0, 0.0, highlight);
-                fill_round_rect(pm, 0.0, seg * 2.0, w, seg * 2.0, 0.0, with_alpha_value(pal.primary(), 0.85));
+                for x in 0..THICKNESS as usize {
+                    for y in 0..h as usize {
+                        let yv = y as f32;
+                        if yv < r || (h - yv) < r {
+                            continue;
+                        }
+                        let f = if self.edge == Edge::Left {
+                            (x as f32 + 0.5) / t
+                        } else {
+                            ((w - x as f32) + 0.5) / t
+                        };
+                        let a = 0.55 + (0.04 - 0.55) * f;
+                        set_frame_pixel(data, wd, x, y, pal, a);
+                    }
+                }
             }
         }
     }

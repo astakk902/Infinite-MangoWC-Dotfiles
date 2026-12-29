@@ -300,23 +300,26 @@ impl crate::shell::App for DockApp {
             let ix = cell_x + (icon - sz) / 2.0;
             let iy = cy - sz / 2.0 - if scale > 1.0 { (sz - icon) * 0.35 } else { 0.0 };
 
-            // Tile background.
-            let tile = if item.clients.is_empty() {
-                with_alpha_value(pal.fg(), 0.07)
+            // Tile background: soft surface pill, tinted when running.
+            let base_tile = with_alpha_value(mix(pal.surface(), pal.soft(), 0.5), 0.92);
+            let tile_bg = if hovered {
+                mix(base_tile, pal.primary(), 0.18)
+            } else if !item.clients.is_empty() {
+                mix(base_tile, pal.primary(), 0.12)
             } else {
-                with_alpha_value(pal.primary(), 0.16)
+                base_tile
             };
-            let tile_bg = if hovered { mix(tile, pal.primary(), 0.25) } else { tile };
-            fill_round_rect(pm, ix, iy, sz, sz, sz * 0.28, tile_bg);
+            let tile_r = (sz * 0.28).max(4.0);
+            fill_round_rect(pm, ix, iy, sz, sz, tile_r, tile_bg);
             stroke_round_rect(
                 pm,
                 ix + 0.5,
                 iy + 0.5,
                 sz - 1.0,
                 sz - 1.0,
-                sz * 0.28,
+                tile_r,
                 1.0,
-                if item.clients.is_empty() { pal.border() } else { pal.border_strong() },
+                if item.clients.is_empty() { pal.border() } else { with_alpha_value(pal.primary(), 0.55) },
             );
             let glyph_color = if item.clients.is_empty() { pal.dim() } else { pal.fg() };
             draw_icon_box(painter, pm, ix + sz / 2.0, iy + sz / 2.0 + 0.5, &item.glyph, sz * 0.46, glyph_color);

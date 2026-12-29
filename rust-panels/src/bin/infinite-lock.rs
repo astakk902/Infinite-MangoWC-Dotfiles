@@ -417,9 +417,9 @@ impl LockApp {
         let pal = self.pal.clone();
         let wf = w as f32;
         let hf = h as f32;
-        // Compose wallpaper + scrims once; every redraw then only copies the
-        // cached pixels (much cheaper than blending full-screen layers again).
-        let Some(mut bg) = (match find_wallpaper(&self.cfg)
+        // Compose the wallpaper once; every redraw then only copies the
+        // cached pixels (much cheaper than blending full-screen layers).
+        let Some(bg) = (match find_wallpaper(&self.cfg)
             .and_then(|p| decode_wallpaper(&p, w, h, self.cfg.lock.blur))
         {
             Some(wp) => Some(wp),
@@ -440,8 +440,6 @@ impl LockApp {
             self.wallpaper = None;
             return;
         };
-        fill_round_rect(&mut bg, 0.0, 0.0, wf, hf, 0.0, Color::from_rgba8(4, 6, 10, 112));
-        fill_round_rect(&mut bg, 0.0, hf * 0.72, wf, hf * 0.28, 0.0, Color::from_rgba8(4, 6, 10, 40));
         self.wallpaper = Some(bg);
     }
 
@@ -621,15 +619,34 @@ impl LockApp {
             .map(|wh| wh.snapshot())
             .unwrap_or_default();
 
-        // Background (cached wallpaper + scrims, already composited).
+        // Background: cached wallpaper (or a solid base).
         if let Some(bg) = &self.wallpaper {
             pm.data_mut().copy_from_slice(bg.data());
         } else {
             fill_round_rect(pm, 0.0, 0.0, w, h, 0.0, pal.bg_strong());
             fill_round_rect(pm, 0.0, h * 0.4, w, h * 0.6, 0.0, with_alpha_value(pal.primary(), 0.10));
-            fill_round_rect(pm, 0.0, 0.0, w, h, 0.0, Color::from_rgba8(4, 6, 10, 112));
-            fill_round_rect(pm, 0.0, h * 0.72, w, h * 0.28, 0.0, Color::from_rgba8(4, 6, 10, 40));
         }
+        // Vignette: smooth top fade and bottom band.
+        gradient_round_rect(
+            pm,
+            0.0,
+            0.0,
+            w,
+            h * 0.4,
+            0.0,
+            Color::from_rgba8(0, 0, 0, 89),
+            Color::from_rgba8(0, 0, 0, 0),
+        );
+        gradient_round_rect(
+            pm,
+            0.0,
+            h * 0.72,
+            w,
+            h * 0.28,
+            0.0,
+            Color::from_rgba8(0, 0, 0, 40),
+            Color::from_rgba8(0, 0, 0, 0),
+        );
 
         // ------------------------------ clock ------------------------------
         let time_top = (h * 0.065).max(22.0);

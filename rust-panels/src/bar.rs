@@ -665,6 +665,12 @@ impl BarApp {
             stroke_round_rect(pm, 0.5, 0.5, w - 1.0, h - 1.0, radii, 1.0, pal.border());
         }
 
+        if mode == "frame" {
+            // Frame mode: one full-width bar with concise rounded corners,
+            // like the Noctalia bar (no per-lane island boxes).
+            fill_round_rect(pm, 0.0, 0.0, w, h, radii, bg);
+            stroke_round_rect(pm, 0.5, 0.5, w - 1.0, h - 1.0, radii, 1.0, pal.border());
+        }
         if mode == "floating" || mode == "frame" || mode == "compact" {
             let gap = 8.0f32;
             let left_total = if left_w > 0.0 { left_w + island_pad * 2.0 } else { 0.0 };
@@ -676,29 +682,19 @@ impl BarApp {
             } else {
                 let cx = (w - center_total) / 2.0;
                 let rx = (w - right_total).max(0.0);
-                if left_total > 0.0 {
-                    fill_round_rect(pm, 0.0, 0.0, left_total, h, radii, bg);
-                    stroke_round_rect(pm, 0.5, 0.5, left_total - 1.0, h - 1.0, radii, 1.0, pal.border());
-                }
-                if center_total > 0.0 {
-                    fill_round_rect(pm, cx, 0.0, center_total, h, radii, bg);
-                    stroke_round_rect(pm, cx + 0.5, 0.5, center_total - 1.0, h - 1.0, radii, 1.0, pal.border());
-                    if mode == "frame" {
-                        stroke_round_rect(
-                            pm,
-                            cx + 1.0,
-                            1.0,
-                            center_total - 2.0,
-                            h - 2.0,
-                            (radii.max(1.0) - 1.0).max(0.0),
-                            1.0,
-                            with_alpha_value(pal.primary(), 0.35),
-                        );
+                if mode != "frame" {
+                    if left_total > 0.0 {
+                        fill_round_rect(pm, 0.0, 0.0, left_total, h, radii, bg);
+                        stroke_round_rect(pm, 0.5, 0.5, left_total - 1.0, h - 1.0, radii, 1.0, pal.border());
                     }
-                }
-                if right_total > 0.0 {
-                    fill_round_rect(pm, rx, 0.0, right_total, h, radii, bg);
-                    stroke_round_rect(pm, rx + 0.5, 0.5, right_total - 1.0, h - 1.0, radii, 1.0, pal.border());
+                    if center_total > 0.0 {
+                        fill_round_rect(pm, cx, 0.0, center_total, h, radii, bg);
+                        stroke_round_rect(pm, cx + 0.5, 0.5, center_total - 1.0, h - 1.0, radii, 1.0, pal.border());
+                    }
+                    if right_total > 0.0 {
+                        fill_round_rect(pm, rx, 0.0, right_total, h, radii, bg);
+                        stroke_round_rect(pm, rx + 0.5, 0.5, right_total - 1.0, h - 1.0, radii, 1.0, pal.border());
+                    }
                 }
                 (0.0, cx, rx)
             };

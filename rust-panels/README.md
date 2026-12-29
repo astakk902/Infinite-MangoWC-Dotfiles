@@ -105,7 +105,8 @@ ocioso e 80 ms com o painel aberto.
 Modos em `[bar] mode`:
 
 - `floating` — ilhas arredondadas separadas (esquerda, centro, direita);
-- `frame` — barra + faixas de moldura nas quatro bordas;
+- `frame` — barra em largura total com cantos arredondados concisos e
+  faixas de moldura sutis nas quatro bordas (cantos cortados, estilo Noctalia);
 - `attached` — barra anexada à borda superior;
 - `compact` — versão reduzida.
 
