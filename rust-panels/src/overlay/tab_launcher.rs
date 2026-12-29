@@ -100,17 +100,18 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
     let mut layout_y = 8.0f32;
 
     /* --------------------------- layout picker --------------------------- */
-    let layouts: [(&str, &str, &str); 7] = [
+    let layouts: [(&str, &str, &str); 8] = [
         ("grid", "Grade", ICON_DESKTOP),
         ("list", "Lista", ICON_SLIDERS),
         ("compact", "Compacto", ICON_MINUS),
         ("spotlight", "Spotlight", ICON_SEARCH),
         ("sidebar", "Lateral", ICON_FOLDER),
-        ("docked", "Docked (Windows)", ICON_DESKTOP),
+        ("docked", "Windows", ICON_DESKTOP),
         ("rofi", "Rofi", ICON_SEARCH),
+        ("mint", "Mint", ICON_FOLDER),
     ];
-    let lgap = 8.0f32;
-    let lw = ((inner_w - lgap * 6.0) / 7.0).floor();
+    let lgap = 6.0f32;
+    let lw = ((inner_w - lgap * 7.0) / 8.0).floor();
     for (i, (id, label, icon)) in layouts.iter().enumerate() {
         app.button(
             painter,
@@ -227,7 +228,7 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
                 // Windows-like: results in a single horizontal strip.
                 let row_h = 34.0f32;
                 let n = list.len() as f32;
-                let cw = ((inner_w - pad * 2.0 - 8.0 * (n - 1.0)) / n).max(90.0);
+                let cw = ((inner_w - pad * 2.0 - 8.0 * (n - 1.0).max(0.0)) / n.max(1.0)).max(90.0);
                 for (i, a) in list.iter().enumerate() {
                     let x = pad + i as f32 * (cw + 8.0);
                     let y = res_y;
@@ -242,6 +243,41 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
                     draw_pin(app, painter, pm, x + cw - 24.0, y + 7.0, &a.id);
                 }
                 content_bottom = results_top + row_h + 12.0;
+            }
+            "mint" => {
+                // Linux Mint-like: categories on left, app list on right.
+                let left_w = 150.0f32;
+                let cat_h = 30.0f32;
+                let cat_gap = 4.0f32;
+                for (ci, cname) in CATEGORIES.iter().enumerate() {
+                    let y = res_y + ci as f32 * (cat_h + cat_gap);
+                    let idx = app.hits.len();
+                    let hover = app.hover == Some(idx);
+                    let selected = ci == app.launcher_cat;
+                    draw_card(pm, &pal, pad, y, left_w, cat_h, 8.0, selected, hover && !selected);
+                    let name = fit_text(painter, cname, 9.0, left_w - 24.0);
+                    painter.text_top(pm, pad + 10.0, y + 8.0, &name, 9.0, if selected { pal.fg() } else { pal.dim() });
+                    app.hit(pad, y, left_w, cat_h, Act::LauncherCat(ci));
+                }
+                let list_x = pad + left_w + 14.0;
+                let list_w = inner_w - left_w - 14.0;
+                let row_h = 34.0f32;
+                let row_gap = 4.0f32;
+                for (i, a) in list.iter().enumerate() {
+                    let y = res_y + i as f32 * (row_h + row_gap);
+                    let idx = app.hits.len();
+                    let hover = app.hover == Some(idx);
+                    let selected = i == app.launcher_sel;
+                    draw_card(pm, &pal, list_x, y, list_w, row_h, 10.0, selected, hover && !selected);
+                    app_icon(painter, pm, &pal, list_x + 10.0, y + 5.0, 24.0, a);
+                    let name = fit_text(painter, &a.name, 10.0, list_w - 72.0);
+                    painter.text_top(pm, list_x + 42.0, y + 10.0, &name, 10.0, pal.fg());
+                    app.hit(list_x, y, list_w, row_h, Act::Launch(a.id.clone()));
+                    draw_pin(app, painter, pm, list_x + list_w - 24.0, y + 6.0, &a.id);
+                }
+                let cats_bottom = results_top + CATEGORIES.len() as f32 * (cat_h + cat_gap);
+                let list_bottom = results_top + list.len() as f32 * (row_h + row_gap);
+                content_bottom = cats_bottom.max(list_bottom);
             }
             "spotlight" => {
                 let max_w = inner_w.min(580.0);
