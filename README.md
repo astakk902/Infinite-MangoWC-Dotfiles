@@ -37,18 +37,22 @@ wallpaper collection. `dots/` mirrors `$HOME`.
 | Component | Path | What it is |
 | --- | --- | --- |
 | Compositor | `src/`, `include/` | This Mango fork: infinite canvas, wheel layout, focus cycle, canvas-bound wallpaper |
-| Panels | `rust-panels/` | `wallpaper-picker` (`SUPER + W`) and `control-panel` (daemon, toggled from Waybar) in Rust (wl_shm + tiny-skia) |
-| Launcher | `mlauncher/` | App launcher in Rust, opened by the Waybar launcher button |
+| Infinite Shell | `rust-panels/` | Rust Wayland shell: `infinite-shell` (bar, dock, frame, 7-tab overlay), `infinite-lock` (Caelestia lock/greeter), `infinite-installer` (TUI, single sudo), plus `wallpaper-picker` (`SUPER + W`) and legacy `control-panel` |
+| Launcher | `rust-panels/` + `mlauncher/` | Built-in Launcher tab with grid/list/compact/spotlight/lateral layouts; `mlauncher` kept as legacy |
 | ASCII eye | `ascii-eye/` | Optional bottom-layer ASCII eye that follows the cursor (disabled in `config.conf` by default) |
-| Configs | `dots/` | Mango, Waybar, Matugen templates, Foot, panel palettes and legacy Quickshell panels |
+| Configs | `dots/` | Mango, Infinite Shell, Matugen templates, Foot, Wallpaper/panel palettes, Waybar (legacy) and legacy Quickshell panels |
 | Wallpapers | `wallpapers/` | 33 wallpapers, including a 4K live wallpaper video |
+
+Guide: [docs/infinite-shell.md](docs/infinite-shell.md) and
+[`rust-panels/README.md`](rust-panels/README.md).
 
 ### Where each file goes
 
 | Repo path | Install to |
 | --- | --- |
 | `dots/mango/` | `~/.config/mango/` |
-| `dots/waybar/` | `~/.config/waybar/` |
+| `dots/infinite-shell/` | `~/.config/infinite-shell/` (defaults; `infinite-shell setup` completes the rest) |
+| `dots/waybar/` | `~/.config/waybar/` (legacy, no longer started) |
 | `dots/matugen/` | `~/.config/matugen/` |
 | `dots/foot/` | `~/.config/foot/` |
 | `dots/rust-panels/` | `~/.config/rust-panels/` |
@@ -56,6 +60,7 @@ wallpaper collection. `dots/` mirrors `$HOME`.
 | `dots/quickshell/` | `~/.config/quickshell/` (legacy panels, not started by the current config) |
 | `dots/local/bin/wallpaper` | `~/.local/bin/wallpaper` (executable) |
 | `wallpapers/` | `~/Imagens/wallpapers/` |
+| `widgets/index.json` | Remote catalogue used by the widget store (`store.index_url` default, no install needed) |
 
 ### Build
 
@@ -72,10 +77,23 @@ The Rust components (Rust edition 2024):
 for p in rust-panels mlauncher ascii-eye; do
     (cd "$p" && cargo build --release)
 done
-install -Dm755 rust-panels/target/release/wallpaper-picker \
+install -Dm755 rust-panels/target/release/infinite-shell \
+               rust-panels/target/release/infinite-lock \
+               rust-panels/target/release/infinite-installer \
+               rust-panels/target/release/wallpaper-picker \
                rust-panels/target/release/control-panel \
                mlauncher/target/release/mlauncher \
                ascii-eye/target/release/ascii-eye ~/.local/bin/
+~/.local/bin/infinite-shell setup   # config, wallpaper.sh, Matugen template and palette
+```
+
+On another distribution, `infinite-installer` can detect the packaging
+manager, install missing apps, create the sudo helper, udev rule, autostart
+and Mango integration in one run (asking for the sudo password only once):
+
+```sh
+infinite-installer            # interactive TUI
+infinite-installer --dry-run  # full plan before changing anything
 ```
 
 ### Restoring on another machine
@@ -89,42 +107,58 @@ cd ~/Projects/mango-infinite
 for p in rust-panels mlauncher ascii-eye; do (cd "$p" && cargo build --release); done
 mkdir -p ~/.config ~/.local/bin ~/Imagens
 install -Dm755 build/mango \
+               rust-panels/target/release/infinite-shell \
+               rust-panels/target/release/infinite-lock \
+               rust-panels/target/release/infinite-installer \
                rust-panels/target/release/wallpaper-picker \
                rust-panels/target/release/control-panel \
                mlauncher/target/release/mlauncher \
                ascii-eye/target/release/ascii-eye ~/.local/bin/
 
 # dotfiles and wallpapers
-cp -r dots/mango dots/waybar dots/matugen dots/foot dots/rust-panels dots/ascii-eye ~/.config/
-# optional legacy Quickshell panels: cp -r dots/quickshell ~/.config/
+cp -r dots/mango dots/infinite-shell dots/matugen dots/foot dots/rust-panels dots/ascii-eye ~/.config/
+# optional legacy: cp -r dots/waybar dots/quickshell ~/.config/
 install -Dm755 dots/local/bin/wallpaper ~/.local/bin/wallpaper
 chmod +x ~/.config/mango/scripts/*.sh
 cp -r wallpapers ~/Imagens/
 
-# apply the first wallpaper (also regenerates the Matugen palette and panel colors)
-~/.config/mango/scripts/wallpaper.sh ~/Imagens/wallpapers/winter1.png
+# finish configuration (creates wallpaper.sh, Matugen template/config and colors.conf)
+~/.local/bin/infinite-shell setup
+# or let the installer detect and install anything missing, with a single sudo prompt
+~/.local/bin/infinite-installer
+
+# apply the first wallpaper (also regenerates the Matugen palette)
+~/.config/infinite-shell/wallpaper.sh ~/Imagens/wallpapers/winter1.png
 ```
 
 When Mango starts, the `exec_once` lines in `dots/mango/config.conf` launch
-`wallpaper.sh --restore`, `audio.sh`, `control-panel` and Waybar. `SUPER + W`
-opens the wallpaper picker, `SUPER + D` opens rofi, `SUPER + V` toggles the
-wheel layout on the canvas and `CTRL + M` toggles canvas mode (see
-[docs/infinite-canvas.md](docs/infinite-canvas.md) for all canvas bindings).
-Changing wallpapers (picker or `wallpaper.sh <path>`) cross-fades over 0.8 s
-with `awww`; the Matugen palette is regenerated in the background so the
-picker closes right away. Startup (`--restore`) applies without a transition.
+`wallpaper.sh --restore`, `audio.sh` and `infinite-shell daemon` (the new bar,
+dock, frame and panels). Legacy Waybar/`control-panel` lines are commented
+out. `SUPER + W` opens the wallpaper picker, `SUPER + D` opens the Infinite
+Shell launcher, `SUPER + P` toggles the panel, `SUPER + L` locks the screen,
+`SUPER + V` toggles the wheel layout on the canvas and `CTRL + M` toggles
+canvas mode (see [docs/infinite-canvas.md](docs/infinite-canvas.md) for all
+canvas bindings and [docs/infinite-shell.md](docs/infinite-shell.md) for the
+shell panels, lockscreen/greeter, palette and installer). Changing wallpapers
+(picker or `wallpaper.sh <path>`) uses the configured animation (default fade
+0.8 s, 60 fps, `awww`, with fallbacks); the Matugen palette is regenerated in
+the background so the picker closes right away, and only when adaptive mode
+is enabled. Startup (`--restore`) applies without a transition. The new
+lock screen consumes ~25–30 MB while active (it is not resident otherwise)
+and auto-locks after `lock.idle_timeout_secs` via `ext-idle-notify-v1`.
 
 > Some configs contain absolute paths under `/home/qprisma` (e.g.
-> `dots/mango/config.conf`, the Waybar `control-panel` command and the Matugen
-> Zen profile path); adjust them to your user after cloning. The Rust panels
-> resolve their wallpaper, state and color paths from `$HOME` at runtime.
+> `dots/mango/config.conf` and the Matugen Zen profile path); adjust them to
+> your user after cloning. `infinite-installer` rewrites the Mango
+> integration for the current user, and the Rust panels resolve their
+> wallpaper, state and color paths from `$HOME` at runtime.
 
 ### Runtime dependencies
 
 Besides Mango itself (built from this repo, see [Installation](#installation)):
 
-- **Wayland basics:** `waybar`, `foot`, `rofi`, `matugen`, `awww`, `grim`, `slurp`, `wl-clipboard`, `playerctl`, `ffmpeg` (video wallpapers/thumbnails), `mpvpaper` (optional, real animated video wallpaper)
-- **Hardware/status:** `brightnessctl`, `wpctl` (WirePlumber), `nmcli` (NetworkManager), `bluetoothctl` (BlueZ), `xprop` (XWayland session bus export)
+- **Infinite Shell basics:** `matugen`, `awww`/`awww-daemon` (or `swaybg`/`hyprpaper`/`feh`/`xwallpaper`), `flock`, `cava`, `curl`, `jq`, `ffmpeg` (video wallpapers/thumbnails), `mpvpaper` (optional, real animated video wallpaper), `pw-cli` (PipeWire equalizer), `wpctl` or `pactl`/`pamixer`, `nmcli`, `bluetoothctl`, `sudo`/`visudo`, `udevadm`, a Nerd Font (`JetBrainsMonoNerdFont-Regular.ttf` or `INFINITE_SHELL_FONT`), `libpam.so.0` and `libdbus-1.so.3` (PAM login/password and MPRIS)
+- **Other apps used by the rice:** `foot`, `playerctl`, `grim`, `slurp`, `wl-clipboard`, `xprop` (XWayland session bus export); `rofi`, `mlauncher` and `waybar` are legacy/optional (the shell has its own launcher/bar/panels)
 - **Legacy Quickshell panels (optional):** `quickshell`
 
 ---

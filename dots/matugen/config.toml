@@ -52,3 +52,8 @@ post_hook = "bash ~/.config/mango/scripts/reload.sh || true"
 [templates.rust_panels]
 input_path = "~/.config/matugen/templates/rust-panels.conf"
 output_path = "~/.config/rust-panels/colors.conf"
+
+# --- INFINITE SHELL (barra, paineis, dock e lockscreen) ---
+[templates.infinite_shell]
+input_path = "~/.config/matugen/templates/infinite-shell.conf"
+output_path = "~/.config/infinite-shell/colors.conf"

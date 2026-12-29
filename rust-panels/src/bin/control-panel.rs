@@ -1216,6 +1216,7 @@ fn main() {
         margin_bottom: 0,
         margin_left: 0,
         keyboard: KeyboardInteractivity::OnDemand,
+        exclusive_zone: 0,
     };
     if let Err(err) = run(app, opts) {
         eprintln!("control-panel: {err}");

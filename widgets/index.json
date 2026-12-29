@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "widgets": [
+    {
+      "id": "uptime",
+      "name": "Uptime",
+      "description": "Tempo desde o último boot, atualizado a cada minuto.",
+      "glyph": "",
+      "slot": "right",
+      "command": "awk '{d=int($1/86400); h=int(($1%86400)/3600); m=int(($1%3600)/60); if(d>0) printf \"%dd %dh\", d, h; else printf \"%dh %dm\", h, m}' /proc/uptime",
+      "interval": 60,
+      "max_chars": 16
+    },
+    {
+      "id": "disk",
+      "name": "Disco raiz",
+      "description": "Espaço usado e total na partição raiz (/).",
+      "glyph": "",
+      "slot": "right",
+      "command": "df -h / | awk 'NR==2 {print $3 \"/\" $2}'",
+      "interval": 120,
+      "max_chars": 18
+    },
+    {
+      "id": "temp",
+      "name": "Temperatura",
+      "description": "Temperatura da zona térmica 0 em graus Celsius.",
+      "glyph": "",
+      "slot": "right",
+      "command": "for f in /sys/class/thermal/thermal_zone*/temp; do [ -r \"$f\" ] || continue; t=$(cat \"$f\"); echo \"$((t/1000))°C\"; exit 0; done; echo \"--°C\"",
+      "interval": 15,
+      "max_chars": 12
+    },
+    {
+      "id": "load",
+      "name": "Carga do sistema",
+      "description": "Load average de 1 minuto do kernel.",
+      "glyph": "",
+      "slot": "right",
+      "command": "awk '{print \"load \" $1}' /proc/loadavg",
+      "interval": 20,
+      "max_chars": 16
+    },
+    {
+      "id": "swap",
+      "name": "Swap",
+      "description": "Memória swap em uso.",
+      "glyph": "",
+      "slot": "right",
+      "command": "free -m | awk '/Swap:/ {print $3 \" MB\"}'",
+      "interval": 30,
+      "max_chars": 14
+    },
+    {
+      "id": "ip",
+      "name": "IP local",
+      "description": "Primeiro endereço IPv4 da máquina.",
+      "glyph": "",
+      "slot": "right",
+      "command": "hostname -I 2>/dev/null | awk '{print $1}'",
+      "interval": 60,
+      "max_chars": 20
+    },
+    {
+      "id": "playing",
+      "name": "Player externo",
+      "description": "Artista e título via playerctl (MPRIS), com fallback sem player.",
+      "glyph": "",
+      "slot": "center",
+      "command": "playerctl metadata --format '{{artist}} - {{title}}' 2>/dev/null | head -c 60 || echo 'Sem player'",
+      "interval": 5,
+      "max_chars": 32
+    },
+    {
+      "id": "note",
+      "name": "Nota rápida",
+      "description": "Primeira linha de ~/.config/infinite-shell/note.txt.",
+      "glyph": "",
+      "slot": "left",
+      "command": "head -n 1 \"$HOME/.config/infinite-shell/note.txt\" 2>/dev/null || echo 'Sem nota'",
+      "interval": 60,
+      "max_chars": 32
+    }
+  ]
+}

@@ -48,6 +48,10 @@ pub trait App {
     fn busy(&self) -> bool {
         false
     }
+    /// Idle poll interval in milliseconds when `busy()` is false.
+    fn idle_ms(&self) -> u64 {
+        250
+    }
     /// The app paints every pixel of the surface itself, so the per-frame
     /// clear can be skipped.
     fn opaque(&self) -> bool {
@@ -79,6 +83,8 @@ pub struct LayerOptions {
     pub margin_bottom: i32,
     pub margin_left: i32,
     pub keyboard: KeyboardInteractivity,
+    /// Layer-shell exclusive zone. 0 floats above windows; >0 reserves space.
+    pub exclusive_zone: i32,
 }
 
 pub struct Base {
@@ -136,7 +142,7 @@ pub fn run(app: Box<dyn App>, opts: LayerOptions) -> Result<(), Box<dyn Error>> 
         TimeoutAction::ToDuration(Duration::from_millis(if base.app.busy() {
             16
         } else {
-            100
+            base.app.idle_ms().max(16)
         }))
     })?;
 
@@ -197,7 +203,7 @@ impl Base {
             output.as_ref(),
         );
         layer.set_anchor(self.opts.anchor);
-        layer.set_exclusive_zone(0);
+        layer.set_exclusive_zone(self.opts.exclusive_zone);
         layer.set_keyboard_interactivity(self.opts.keyboard);
         // A zero size with all edges anchored tells layer-shell to fill the
         // output; the real size arrives in the configure event.

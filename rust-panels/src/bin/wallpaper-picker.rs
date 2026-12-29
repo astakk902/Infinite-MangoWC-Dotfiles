@@ -1397,6 +1397,7 @@ fn main() {
         margin_bottom: 0,
         margin_left: 0,
         keyboard: KeyboardInteractivity::Exclusive,
+        exclusive_zone: 0,
     };
     let result = run(app, opts);
     let _ = std::fs::remove_file(&sock);

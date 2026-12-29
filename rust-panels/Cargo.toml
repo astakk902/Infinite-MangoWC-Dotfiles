@@ -9,6 +9,12 @@ calloop = "0.14.5"
 tiny-skia = "0.12.0"
 ttf-parser = "0.25.1"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
+serde = { version = "1.0.201", features = ["derive"] }
+serde_json = "1.0.117"
+toml = "0.7.8"
+libc = "0.2.151"
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 
 [[bin]]
 name = "wallpaper-picker"
@@ -17,3 +23,15 @@ path = "src/bin/wallpaper-picker.rs"
 [[bin]]
 name = "control-panel"
 path = "src/bin/control-panel.rs"
+
+[[bin]]
+name = "infinite-shell"
+path = "src/bin/infinite-shell.rs"
+
+[[bin]]
+name = "infinite-lock"
+path = "src/bin/infinite-lock.rs"
+
+[[bin]]
+name = "infinite-installer"
+path = "src/bin/infinite-installer.rs"

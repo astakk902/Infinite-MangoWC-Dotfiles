@@ -6,8 +6,59 @@ use tiny_skia::{
 use ttf_parser::{Face, OutlineBuilder};
 
 pub fn default_font_path() -> String {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/home/qprisma".into());
-    format!("{home}/.local/share/fonts/JetBrainsMonoNerd/JetBrainsMonoNerdFont-Regular.ttf")
+    if let Ok(p) = std::env::var("INFINITE_SHELL_FONT") {
+        if std::path::Path::new(&p).is_file() {
+            return p;
+        }
+    }
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
+    let candidates = [
+        format!("{home}/.local/share/fonts/JetBrainsMonoNerd/JetBrainsMonoNerdFont-Regular.ttf"),
+        "/usr/share/fonts/TTF/JetBrainsMonoNerdFont-Regular.ttf".to_string(),
+        "/usr/share/fonts/jetbrains-mono-nerd/JetBrainsMonoNerdFont-Regular.ttf".to_string(),
+        "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Regular.ttf".to_string(),
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf".to_string(),
+        "/usr/share/fonts/TTF/DejaVuSansMono.ttf".to_string(),
+        "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf".to_string(),
+        "/usr/share/fonts/truetype/freefont/FreeMono.ttf".to_string(),
+    ];
+    for c in &candidates {
+        if std::path::Path::new(c).is_file() {
+            return c.clone();
+        }
+    }
+    // Last resort: ask fontconfig for the default monospace font.
+    if let Ok(out) = std::process::Command::new("fc-match")
+        .args(["-f", "%{file}", "monospace"])
+        .output()
+    {
+        if out.status.success() {
+            let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if std::path::Path::new(&p).is_file() {
+                return p;
+            }
+        }
+    }
+    candidates[0].clone()
+}
+
+static FONT_DATA: std::sync::OnceLock<&'static [u8]> = std::sync::OnceLock::new();
+
+fn load_font_data(font_path: &str) -> &'static [u8] {
+    *FONT_DATA.get_or_init(|| {
+        let mut paths: Vec<String> = vec![font_path.to_string(), default_font_path()];
+        let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
+        paths.push(format!("{home}/.local/share/fonts/JetBrainsMonoNerd/JetBrainsMonoNerdFont-Regular.ttf"));
+        paths.push("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf".into());
+        for p in paths {
+            if let Ok(bytes) = std::fs::read(&p) {
+                if !bytes.is_empty() {
+                    return Box::leak(bytes.into_boxed_slice()) as &'static [u8];
+                }
+            }
+        }
+        panic!("could not load any font (install a monospace/Nerd font)");
+    })
 }
 
 struct Glyph {
@@ -29,11 +80,7 @@ pub struct Painter {
 
 impl Painter {
     pub fn new(font_path: &str) -> Self {
-        let data: &'static [u8] = Box::leak(
-            std::fs::read(font_path)
-                .unwrap_or_default()
-                .into_boxed_slice(),
-        );
+        let data = load_font_data(font_path);
         let face = Face::parse(data, 0)
             .unwrap_or_else(|_| panic!("could not load font {font_path}"));
         let units_per_em = face.units_per_em() as f32;
