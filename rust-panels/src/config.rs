@@ -194,6 +194,7 @@ impl Default for BarCfg {
                 "network".into(),
                 "battery".into(),
                 "clock".into(),
+                "controls".into(),
             ],
         }
     }

@@ -47,6 +47,7 @@ pub const TABS: &[(&str, &str, &str)] = &[
     ("session", "Inicialização e sessão", "\u{f011}"),
     ("advanced", "Avançado", "\u{f0ad}"),
     ("about", "Sobre o Pulsar", "\u{f05a}"),
+    ("quick_controls", "Controles rápidos", "\u{f013}"),
     ("music", "Música", "\u{f001}"),
     ("profile", "Perfil", "\u{f007}"),
     ("widgets", "Widgets", "\u{f009}"),
@@ -89,6 +90,7 @@ pub fn tab_index(name: &str) -> Option<usize> {
         "apps" | "aplicativos" => "apps",
         "session" | "sessao" | "sessão" | "inicializacao" | "inicialização" => "session",
         "advanced" | "avancado" | "avançado" => "advanced",
+        "quick_controls" | "controles" => "quick_controls",
         "about" | "sobre" => "about",
         _ => n.as_str(),
     };
@@ -1411,7 +1413,7 @@ mod tests {
 
     #[test]
     fn tab_ids_and_aliases_resolve() {
-        assert_eq!(TABS.len(), 30);
+        assert_eq!(TABS.len(), 31);
         for (i, (id, _, _)) in TABS.iter().enumerate() {
             assert_eq!(tab_index(id), Some(i), "aba {id} deve resolver para {i}");
             assert_eq!(tab_id(i), *id);
@@ -1427,7 +1429,8 @@ mod tests {
         assert_eq!(tab_index("musica"), tab_index("music"));
         assert_eq!(tab_index("power"), Some(17));
         assert_eq!(tab_index("apps"), Some(22));
-        assert_eq!(tab_index("system"), Some(29));
+        assert_eq!(tab_index("system"), Some(30));
+        assert_eq!(tab_index("controles"), Some(26));
         assert_eq!(tab_index("nao-existe"), None);
     }
 }

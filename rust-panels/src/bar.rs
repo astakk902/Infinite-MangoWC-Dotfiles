@@ -79,6 +79,7 @@ enum BarAction {
     Lock,
     PowerMode,
     LightMode,
+    QuickControls,
     None,
 }
 
@@ -183,6 +184,10 @@ impl BarApp {
             BarAction::OpenTab(t) => self.core.open_overlay(Some(*t), false),
             BarAction::Launcher => {
                 let _ = crate::launcher::toggle();
+            }
+            BarAction::QuickControls => {
+                // Open the quick_controls tab (index 26)
+                self.core.open_overlay(Some(26), false);
             }
             BarAction::Launch(id) => {
                 let apps = self.core.apps();
@@ -606,6 +611,17 @@ impl BarApp {
                             with_alpha_value(pal.primary(), 0.55 + v * 0.45),
                         );
                     }
+                }
+            }
+            "controls" => {
+                content_w = 24.0;
+                action_left = BarAction::QuickControls;
+                if let Some(p) = pm.as_deref_mut() {
+                    drawn = true;
+                    if hovered {
+                        fill_round_rect(p, cx - 4.0, cy - 13.0, 32.0, 26.0, 13.0, pal.hover());
+                    }
+                    draw_icon_box(painter, p, cx + 12.0, cy, ICON_COGS, size + 1.0, pal.primary());
                 }
             }
             other => {

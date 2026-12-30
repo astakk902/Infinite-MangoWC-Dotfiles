@@ -10,6 +10,7 @@ mod tab_profile;
 mod tab_system;
 mod tab_widgets;
 mod tab_settings;
+mod tab_quick_controls;
 
 use crate::core::{local_time, Core, RevWatch, TABS};
 use crate::draw::{fill_round_rect, stroke_round_rect, Painter};
@@ -29,7 +30,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tiny_skia::{Color, FilterQuality, Pixmap, PixmapPaint, Transform};
 
-pub(crate) const TAB_COUNT: usize = 30;
+pub(crate) const TAB_COUNT: usize = 31;
 
 #[derive(Clone, Debug)]
 pub(crate) enum Act {
@@ -96,6 +97,7 @@ pub(crate) enum Act {
     // Generic settings (25-session spec)
     ToggleSetting(String),
     SetChoice(String, String),
+    SetPowerMode(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -839,6 +841,7 @@ impl OverlayApp {
                 self.content_dirty = true;
             }
             Act::PowerMode(m) => self.core.set_power_mode(&m),
+            Act::SetPowerMode(m) => self.core.set_power_mode(&m),
             Act::LightMode(m) => self.core.set_light_mode(&m),
             Act::ReloadConfig => {
                 let fresh = Config::load();
@@ -1925,10 +1928,11 @@ impl OverlayApp {
                     23 => tab_settings::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32, "session", cur),
                     24 => tab_settings::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32, "advanced", cur),
                     25 => tab_settings::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32, "about", cur),
-                    26 => tab_music::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
-                    27 => tab_profile::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
-                    28 => tab_widgets::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
-                    29 => tab_system::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
+                    26 => tab_quick_controls::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
+                    27 => tab_music::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
+                    28 => tab_profile::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
+                    29 => tab_widgets::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
+                    30 => tab_system::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
                     _ => tab_control::draw(self, painter, &mut cpm_owned, cw as f32, ch as f32),
                 }
                 self.cached_content_hits = self.hits[hits_before..].to_vec();
