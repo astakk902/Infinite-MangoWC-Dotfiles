@@ -1,7 +1,9 @@
 use std::error::Error;
 use std::time::Duration;
 
-use sctk::compositor::{CompositorHandler, CompositorState, Region};
+use std::time::Instant;
+
+use sctk::compositor::{CompositorHandler, CompositorState, FrameCallbackData, Region};
 use sctk::output::{OutputHandler, OutputState};
 use sctk::reexports::calloop::timer::{TimeoutAction, Timer};
 use sctk::reexports::calloop::EventLoop;
@@ -21,7 +23,10 @@ use sctk::shell::wlr_layer::{
     LayerSurfaceConfigure,
 };
 use sctk::shell::WaylandSurface;
-use sctk::shm::{slot::SlotPool, Shm, ShmHandler};
+use sctk::shm::{
+    slot::{Buffer, SlotPool},
+    Shm, ShmHandler,
+};
 use sctk::{delegate_dispatch2, delegate_registry};
 use tiny_skia::Pixmap;
 
@@ -38,10 +43,22 @@ pub trait App {
         true
     }
     fn key(&mut self, _sym: Keysym, _utf8: Option<&str>, _pressed: bool) {}
+    /// Keyboard event that reports whether the UI actually changed. Key
+    /// releases do not redraw by default.
+    fn key_dirty(&mut self, sym: Keysym, utf8: Option<&str>, pressed: bool) -> bool {
+        self.key(sym, utf8, pressed);
+        pressed
+    }
     /// Called periodically by the event loop. Returns true when a redraw is
     /// needed (command output arrived, thumbnail decoded, ...).
     fn poll(&mut self) -> bool {
         false
+    }
+    /// Optional damage rectangle in surface pixels. `None` damages the whole
+    /// surface; returning a smaller rect lets the compositor upload only the
+    /// region that actually changes on hover/scroll.
+    fn damage_rect(&self) -> Option<(i32, i32, i32, i32)> {
+        None
     }
     /// Whether the app is doing animated work that benefits from a fast
     /// (16 ms) poll; when false the timer runs slowly to save CPU.
@@ -96,6 +113,10 @@ pub struct Base {
     layer_shell: LayerShell,
     shm: Shm,
     pool: Option<SlotPool>,
+    /// Reusable SHM buffers (double buffered) to avoid allocating a new
+    /// wl_buffer and pool slot on every frame.
+    buffers: Vec<Buffer>,
+    surface_has_buffer: bool,
     layer: Option<LayerSurface>,
     pointer: Option<wl_pointer::WlPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
@@ -107,6 +128,8 @@ pub struct Base {
     input_region: Option<Region>,
     visible: bool,
     dirty: bool,
+    frame_pending: bool,
+    last_commit: Instant,
     exit: bool,
     opts: LayerOptions,
 }
@@ -129,21 +152,30 @@ pub fn run(app: Box<dyn App>, opts: LayerOptions) -> Result<(), Box<dyn Error>> 
         if base.app.poll() {
             base.dirty = true;
         }
+        // Present immediately only when no compositor frame callback is
+        // pending; otherwise the callback paces us to the display refresh so
+        // fast pointer motion coalesces into a single redraw per frame.
         if base.dirty {
-            base.dirty = false;
-            base.redraw();
+            let stalled = base.frame_pending
+                && base.last_commit.elapsed() > Duration::from_millis(50);
+            if !base.frame_pending || stalled {
+                base.redraw();
+            }
         }
         base.sync_visibility();
         if base.app.wants_exit() {
             base.exit = true;
         }
-        // Fast ticks only while there is animated work; otherwise poll
-        // slowly so an idle panel costs nothing.
-        TimeoutAction::ToDuration(Duration::from_millis(if base.app.busy() {
+        let ms = if base.dirty {
+            if base.frame_pending { 50 } else { 8 }
+        } else if base.app.busy() {
             16
-        } else {
+        } else if base.app.visible() {
             base.app.idle_ms().max(16)
-        }))
+        } else {
+            base.app.idle_ms().max(250)
+        };
+        TimeoutAction::ToDuration(Duration::from_millis(ms))
     })?;
 
     base.redraw();
@@ -176,6 +208,8 @@ impl Base {
             layer_shell,
             shm,
             pool: None,
+            buffers: Vec::new(),
+            surface_has_buffer: false,
             layer: None,
             pointer: None,
             keyboard: None,
@@ -187,9 +221,18 @@ impl Base {
             input_region: None,
             visible: true,
             dirty: false,
+            frame_pending: false,
+            last_commit: Instant::now(),
             exit: false,
             opts,
         })
+    }
+
+    fn request_redraw(&mut self) {
+        self.dirty = true;
+        if !self.frame_pending {
+            self.redraw();
+        }
     }
 
     fn create_layer(&mut self) -> Result<(), Box<dyn Error>> {
@@ -253,7 +296,7 @@ impl Base {
     fn sync_visibility(&mut self) {
         if self.app.visible() != self.visible {
             self.apply_visibility();
-            self.redraw();
+            self.request_redraw();
         }
     }
 
@@ -261,62 +304,116 @@ impl Base {
         let Some(layer) = &self.layer else {
             return;
         };
-        // Even when hidden a transparent frame is committed: otherwise the
-        // last visible buffer would stay on screen after the panel closes.
         let width = self.width;
         let height = self.height;
         if width == 0 || height == 0 {
             return;
         }
-        if self
+        let resized = self
             .pixmap
             .as_ref()
             .map(|p| p.width() != width || p.height() != height)
-            .unwrap_or(true)
-        {
+            .unwrap_or(true);
+        if resized {
             self.pixmap = Pixmap::new(width, height);
             self.pool = None;
+            self.buffers.clear();
+            self.surface_has_buffer = false;
         }
-        let Some(pm) = self.pixmap.as_mut() else {
+        if self.pixmap.is_none() {
             return;
-        };
-        if !self.app.opaque() {
-            pm.fill(tiny_skia::Color::TRANSPARENT);
         }
-        self.app.draw(&mut self.painter, pm);
-
         let stride = (width * 4) as i32;
+        let buf_len = width as usize * height as usize * 4;
         if self.pool.is_none() {
-            self.pool = SlotPool::new(width as usize * height as usize * 4, &self.shm).ok();
+            self.pool = SlotPool::new(buf_len, &self.shm).ok();
         }
-        let Some(pool) = self.pool.as_mut() else {
+        if self.pool.is_none() {
+            return;
+        }
+
+        // Pick an idle reusable buffer, or allocate a second one for double
+        // buffering. Tiny-skia's premultiplied RGBA is converted to BGRA when
+        // copying into the SHM canvas.
+        let mut idx = self
+            .buffers
+            .iter()
+            .position(|b| !b.slot().has_active_buffers());
+        let mut fresh_buffer = false;
+        if idx.is_none() && self.buffers.len() < 2 {
+            let pool = self.pool.as_mut().expect("pool");
+            let slot = match pool.new_slot(buf_len) {
+                Ok(s) => s,
+                Err(_) => return,
+            };
+            match pool.create_buffer_in(
+                &slot,
+                width as i32,
+                height as i32,
+                stride,
+                wl_shm::Format::Argb8888,
+            ) {
+                Ok(buf) => {
+                    self.buffers.push(buf);
+                    idx = Some(self.buffers.len() - 1);
+                    fresh_buffer = true;
+                }
+                Err(_) => return,
+            }
+        }
+        let Some(idx) = idx else {
+            // Both buffers are still being read by the compositor. Keep
+            // `dirty` set and retry on the next frame callback/timer tick.
             return;
         };
-        let Ok((buffer, canvas)) = pool.create_buffer(
-            width as i32,
-            height as i32,
-            stride,
-            wl_shm::Format::Argb8888,
-        ) else {
-            return;
-        };
-        // tiny-skia stores premultiplied RGBA; wl_shm wants BGRA on
-        // little-endian machines. Swapping whole u32 words lets the compiler
-        // vectorize the copy instead of touching four bytes at a time.
-        for (src, dst) in pm
-            .data()
-            .chunks_exact(4)
-            .zip(canvas.chunks_exact_mut(4))
+
         {
-            let v = u32::from_ne_bytes([src[0], src[1], src[2], src[3]]);
-            let swapped = (v & 0xff00ff00) | ((v & 0x00ff0000) >> 16) | ((v & 0x000000ff) << 16);
-            dst.copy_from_slice(&swapped.to_ne_bytes());
+            let Some(pm) = self.pixmap.as_mut() else { return };
+            if !self.app.opaque() {
+                pm.fill(tiny_skia::Color::TRANSPARENT);
+            }
+            self.app.draw(&mut self.painter, pm);
+            let pool = self.pool.as_mut().expect("pool");
+            let buffer = &self.buffers[idx];
+            let Some(canvas) = pool.canvas(buffer) else { return };
+            for (src, dst) in pm.data().chunks_exact(4).zip(canvas.chunks_exact_mut(4)) {
+                let v = u32::from_ne_bytes([src[0], src[1], src[2], src[3]]);
+                let swapped =
+                    (v & 0xff00ff00) | ((v & 0x00ff0000) >> 16) | ((v & 0x000000ff) << 16);
+                dst.copy_from_slice(&swapped.to_ne_bytes());
+            }
         }
+
         let surface = layer.wl_surface();
-        surface.damage_buffer(0, 0, width as i32, height as i32);
-        let attached = buffer.attach_to(surface);
-        if attached.is_ok() {
+        let full = fresh_buffer || !self.surface_has_buffer;
+        let damage = if full {
+            (0, 0, width as i32, height as i32)
+        } else {
+            match self.app.damage_rect() {
+                Some((x, y, dw, dh)) => {
+                    let x0 = x.max(0);
+                    let y0 = y.max(0);
+                    let x1 = (x + dw).min(width as i32);
+                    let y1 = (y + dh).min(height as i32);
+                    if x1 > x0 && y1 > y0 {
+                        (x0, y0, x1 - x0, y1 - y0)
+                    } else {
+                        (0, 0, width as i32, height as i32)
+                    }
+                }
+                None => (0, 0, width as i32, height as i32),
+            }
+        };
+        surface.damage_buffer(damage.0, damage.1, damage.2, damage.3);
+        if self.buffers[idx].attach_to(surface).is_ok() {
             layer.commit();
+            self.surface_has_buffer = true;
+            self.dirty = false;
+            self.last_commit = Instant::now();
+            if !self.frame_pending {
+                surface.frame(&self.qh, FrameCallbackData(surface.clone()));
+                self.frame_pending = true;
+            }
         }
     }
 }
@@ -347,6 +444,10 @@ impl CompositorHandler for Base {
         _surface: &wl_surface::WlSurface,
         _time: u32,
     ) {
+        self.frame_pending = false;
+        if self.dirty {
+            self.redraw();
+        }
     }
 
     fn surface_enter(
@@ -495,12 +596,13 @@ impl KeyboardHandler for Base {
         _serial: u32,
         event: KeyEvent,
     ) {
-        self.app.key(event.keysym, event.utf8.as_deref(), true);
+        if self.app.key_dirty(event.keysym, event.utf8.as_deref(), true) {
+            self.request_redraw();
+        }
         if self.app.wants_exit() {
             self.exit = true;
         }
         self.sync_visibility();
-        self.redraw();
     }
 
     fn repeat_key(
@@ -511,8 +613,9 @@ impl KeyboardHandler for Base {
         _serial: u32,
         event: KeyEvent,
     ) {
-        self.app.key(event.keysym, event.utf8.as_deref(), true);
-        self.redraw();
+        if self.app.key_dirty(event.keysym, event.utf8.as_deref(), true) {
+            self.request_redraw();
+        }
     }
 
     fn release_key(
@@ -523,8 +626,9 @@ impl KeyboardHandler for Base {
         _serial: u32,
         event: KeyEvent,
     ) {
-        self.app.key(event.keysym, None, false);
-        self.redraw();
+        if self.app.key_dirty(event.keysym, None, false) {
+            self.request_redraw();
+        }
     }
 
     fn update_modifiers(
@@ -587,7 +691,7 @@ impl PointerHandler for Base {
         }
         self.sync_visibility();
         if redraw {
-            self.redraw();
+            self.request_redraw();
         }
     }
 }
@@ -632,6 +736,8 @@ impl LayerShellHandler for Base {
         {
             self.pixmap = Pixmap::new(self.width, self.height);
             self.pool = None;
+            self.buffers.clear();
+            self.surface_has_buffer = false;
             resized = true;
         }
         // The real surface size is only known now: install the full input

@@ -65,6 +65,7 @@ pub fn bar_layer_options(cfg: &Config) -> crate::shell::LayerOptions {
 #[allow(dead_code)]
 enum BarAction {
     OpenTab(usize),
+    Launcher,
     Launch(String),
     ViewTag(u32),
     Focus(u64),
@@ -180,6 +181,9 @@ impl BarApp {
     fn perform(&mut self, action: &BarAction) {
         match action {
             BarAction::OpenTab(t) => self.core.open_overlay(Some(*t), false),
+            BarAction::Launcher => {
+                let _ = crate::launcher::toggle();
+            }
             BarAction::Launch(id) => {
                 let apps = self.core.apps();
                 if let Some(app) = crate::apps::find_app(&apps, id)
@@ -294,7 +298,7 @@ impl BarApp {
         match id {
             "launcher" => {
                 content_w = 20.0;
-                action_left = BarAction::OpenTab(3);
+                action_left = BarAction::Launcher;
                 if let Some(p) = pm.as_deref_mut() {
                     drawn = true;
                     if hovered {
@@ -384,7 +388,7 @@ impl BarApp {
                 if !has {
                     let txt = "Sem música";
                     content_w = painter.text_width(ICON_MUSIC, size) + 6.0 + painter.text_width(txt, small);
-                    action_left = BarAction::OpenTab(1);
+                    action_left = BarAction::OpenTab(26);
                     action_right = BarAction::PlayPause;
                     if let Some(p) = pm.as_deref_mut() {
                         drawn = true;
@@ -421,7 +425,7 @@ impl BarApp {
                         .text_width(&top, small + 0.5)
                         .max(if bottom.is_empty() { 0.0 } else { painter.text_width(&bottom, small - 1.0) });
                     content_w = painter.text_width(ICON_MUSIC, size) + 6.0 + text_w;
-                    action_left = BarAction::OpenTab(1);
+                    action_left = BarAction::OpenTab(26);
                     action_right = BarAction::PlayPause;
                     if let Some(p) = pm.as_deref_mut() {
                         drawn = true;
@@ -525,7 +529,7 @@ impl BarApp {
                 let glyph = weather_glyph(s.weather.code);
                 let txt = format!("{:.0}°C", s.weather.temp_c);
                 content_w = measure_icon_text(painter, glyph, size, &txt, small + 0.5);
-                action_left = BarAction::OpenTab(1);
+                action_left = BarAction::OpenTab(26);
                 action_right = BarAction::OpenTab(0);
                 if let Some(p) = pm.as_deref_mut() {
                     drawn = true;
@@ -541,7 +545,7 @@ impl BarApp {
                 let init = profile::initial_of(&name);
                 let txt = fit_text(painter, &name, small + 0.5, 90.0);
                 content_w = 14.0 + 7.0 + painter.text_width(&txt, small + 0.5) + 6.0;
-                action_left = BarAction::OpenTab(5);
+                action_left = BarAction::OpenTab(27);
                 if let Some(p) = pm.as_deref_mut() {
                     drawn = true;
                     fill_round_rect(p, cx - 1.0, cy - 7.0, 14.0, 14.0, 7.0, pal.primary());
@@ -551,7 +555,7 @@ impl BarApp {
             }
             "palette" => {
                 content_w = 18.0;
-                action_left = BarAction::OpenTab(2);
+                action_left = BarAction::OpenTab(1);
                 if let Some(p) = pm.as_deref_mut() {
                     drawn = true;
                     if hovered {
@@ -568,7 +572,7 @@ impl BarApp {
                     _ => (ICON_BOLT, "Bal"),
                 };
                 content_w = measure_icon_text(painter, glyph, size - 0.5, label, small);
-                action_left = BarAction::OpenTab(4);
+                action_left = BarAction::OpenTab(29);
                 action_right = BarAction::PowerMode;
                 if let Some(p) = pm.as_deref_mut() {
                     drawn = true;
@@ -584,7 +588,7 @@ impl BarApp {
                 let bw = 3.0f32;
                 let gap = 2.0f32;
                 content_w = n as f32 * (bw + gap) - gap;
-                action_left = BarAction::OpenTab(1);
+                action_left = BarAction::OpenTab(26);
                 if let Some(p) = pm.as_deref_mut() {
                     drawn = true;
                     let max_h = (h * 0.5).max(8.0);

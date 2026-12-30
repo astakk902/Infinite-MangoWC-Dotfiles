@@ -91,6 +91,37 @@ impl ShellPalette {
     pub fn accent_soft(&self) -> tiny_skia::Color {
         self.color("accentSoft", 0x33a0cafd)
     }
+
+    /// Cheap fingerprint of the colors used to paint the static panel
+    /// chrome; when unchanged the cached chrome pixmap can be reused.
+    pub fn fingerprint(&self) -> u64 {
+        let mut hash: u64 = 0xcbf29ce484222325;
+        let mut mix = |c: tiny_skia::Color| {
+            let u = c.premultiply().to_color_u8();
+            for b in [u.red(), u.green(), u.blue(), u.alpha()] {
+                hash ^= b as u64;
+                hash = hash.wrapping_mul(0x100000001b3);
+            }
+        };
+        for c in [
+            self.bg(),
+            self.bg_strong(),
+            self.fg(),
+            self.dim(),
+            self.primary(),
+            self.tertiary(),
+            self.error(),
+            self.surface(),
+            self.border(),
+            self.border_strong(),
+            self.hover(),
+            self.soft(),
+            self.accent_soft(),
+        ] {
+            mix(c);
+        }
+        hash
+    }
 }
 
 /// The colors file produced by the new `infinite-shell` template.  Uses the

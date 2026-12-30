@@ -35,3 +35,7 @@ path = "src/bin/infinite-lock.rs"
 [[bin]]
 name = "infinite-installer"
 path = "src/bin/infinite-installer.rs"
+
+[[bin]]
+name = "infinite-launcher"
+path = "src/bin/infinite-launcher.rs"

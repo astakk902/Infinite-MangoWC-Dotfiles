@@ -27,8 +27,8 @@ right = [
 
 [dock]
 enabled = true
-auto_hide = "hover"
-icon_size = 38
+auto_hide = "below"
+icon_size = 54
 magnify = true
 show_running = true
 opacity = 0.7799999713897705
@@ -81,6 +81,7 @@ preferred_player = ""
 [launcher]
 layout = "grid"
 terminal = "foot"
+icon_theme = "padrão"
 
 [power]
 mode = "balanced"
@@ -120,3 +121,5 @@ blur = false
 
 [store]
 index_url = "https://raw.githubusercontent.com/astakk902/Infinite-MangoWC-Dotfiles/main/widgets/index.json"
+
+[settings]

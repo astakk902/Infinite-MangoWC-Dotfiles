@@ -243,7 +243,7 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
     let card_w = w - pad * 2.0;
     let inner_x = card_x + 14.0;
     let inner_w = card_w - 28.0;
-    let mut y = 8.0f32 + oy;
+    let y = 8.0f32 + oy;
 
     let opts = options_for(session);
     let title = match session {

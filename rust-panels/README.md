@@ -14,7 +14,8 @@ inteiro aberto.
 
 | Binário | Função |
 | --- | --- |
-| `infinite-shell` | CLI + daemon multi-superfície (barra, dock, moldura e overlay com 9 abas) |
+| `infinite-shell` | CLI + daemon multi-superfície (barra, dock, moldura e overlay com 30 abas) |
+| `infinite-launcher` | Launcher de aplicativos independente, com 8 layouts e toggle próprio (`SUPER+D`) |
 | `infinite-lock` | Lockscreen estilo Caelestia e modo greeter (`--greeter`) |
 | `infinite-installer` | Instalador TUI universal (distro, init, libc, pacotes, integração) |
 | `wallpaper-picker` | Seletor de wallpapers transparente (`SUPER+W`) |
@@ -28,7 +29,7 @@ offline.
 
 ```bash
 cargo build --release --offline --bins
-install -Dm755 target/release/{infinite-shell,infinite-lock,infinite-installer,wallpaper-picker} ~/.local/bin/
+install -Dm755 target/release/{infinite-shell,infinite-launcher,infinite-lock,infinite-installer,wallpaper-picker} ~/.local/bin/
 ```
 
 Ou use o instalador, que copia os binários, configura o Matugen, instala
@@ -77,6 +78,8 @@ alacritty, firefox, zen, mango, quickshell, ascii_eye, btop, gtk, waybar).
 ```text
 infinite-shell daemon                  inicia barra, dock, moldura e IPC
 infinite-shell toggle [aba]            alterna o painel (ou uma aba específica)
+infinite-shell toggle launcher         abre/fecha o launcher independente
+infinite-shell launcher                alias de toggle launcher
 infinite-shell open|close [aba]        controla o overlay
 infinite-shell status                  estado do daemon/aba/modos
 infinite-shell reload                  recarrega config e paleta
@@ -97,8 +100,17 @@ infinite-shell lock|--version|--help
 O daemon fala por um socket Unix em `$XDG_RUNTIME_DIR/infinite-shell.sock`
 (pid em `infinite-shell.pid`). Ele supervisiona cada superfície em sua própria
 thread e recria barra/dock/moldura quando a configuração muda; o overlay só é
-criado enquanto está aberto. O loop principal usa `poll()` com 250 ms em
-ocioso e 80 ms com o painel aberto.
+criado enquanto está aberto.
+
+Desempenho: o loop Wayland agora usa frame callbacks do compositor para
+limitar redraws à taxa real da tela (coalescendo movimento de ponteiro e
+eventos repetidos), reutiliza até dois buffers SHM por superfície em vez de
+alocar um `wl_buffer` novo a cada quadro, ignora releases de tecla sem
+mudança de estado e aumenta o intervalo de `poll()` quando a superfície está
+oculta. No painel, o fundo desfocado, o card, a sidebar, o cabeçalho e o
+rodapé são renderizados uma vez em um pixmap de chrome em cache; cada frame
+copia esse cache e redesenha apenas o conteúdo ativo. A rasterização de texto
+usa blend inteiro premultiplicado e um único lookup de glifos por caractere.
 
 ### Barra
 
@@ -126,10 +138,18 @@ o painel de música. Cliques na barra usam o mesmo `Core` do daemon.
   fixados e em execução. Em modo `overlay`/`below` o dock usa layer acima/
   abaixo das janelas; em `fullscreen` fica escondido enquanto existir janela
   em tela cheia.
-- Launcher com layouts `grid`, `list`, `compact`, `spotlight`, `lateral`,
-  `docked` (Windows: fileira horizontal), `rofi` (lista centralizada compacta)
-  e `mint` (categorias + lista, estilo Linux Mint), busca, cálculo simples e
-  terminal configurável (`launcher.terminal`).
+- Launcher **independente** (`infinite-launcher`), fora do painel do shell,
+  aberto pelo primeiro ícone da barra, por `SUPER+D` ou por
+  `infinite-shell toggle launcher`. Roda em processo e layer surface próprios,
+  com toggle single-instance pelo socket `$XDG_RUNTIME_DIR/infinite-launcher.sock`.
+  Layouts `grid`, `list`, `compact`, `spotlight`, `sidebar`, `docked`
+  (tiles), `rofi` e `mint` (categorias laterais + lista); busca instantânea,
+  categorias, navegação por setas/Enter/Esc/Tab/PgUp/PgDn/Backspace, mouse
+  (hover, clique, scroll, clique fora fecha) e lançamento via `.desktop` com
+  `launcher.terminal`. Respeita `launcher.icon_theme`,
+  `launcher.close_on_launch` e `launcher.show_descriptions`, recarrega a
+  config em tempo real e aceita `--dump saida.png [--layout grid] [--query x]`
+  para renderizar sem compositor.
 - Overlay único com sidebar rolável e agrupada (30 entradas): as 25 sessões
   de configuração da referência (`docs/settings-sessions.md`) + extras:
   - **Painel** — Centro (controles rápidos, mídia, clima e desempenho)
@@ -138,8 +158,8 @@ o painel de música. Cliques na barra usam o mesmo `Core` do daemon.
     Painéis (barra: modos, opacidade, raio, zona exclusiva), Dock (auto-hide,
     tamanho, opacidade, fixados), Cursor e ponteiro
   - **Ambiente de trabalho** — Área de trabalho, Workspaces, Janelas, Efeitos
-    e animações, Launcher (layouts `grid`, `list`, `compact`, `spotlight`,
-    `sidebar`, `docked`, `rofi`, `mint`)
+    e animações, Launcher (configuração do app externo: layouts, ícones,
+    terminal, comportamento e botão Abrir launcher)
   - **Dispositivos** — Monitores, Teclado e atalhos, Mouse e touchpad, Áudio,
     Bluetooth e rede
   - **Sistema** — Notificações, Energia, Privacidade e segurança,
@@ -282,6 +302,7 @@ Variáveis úteis: `INFINITE_SHELL_CONFIG_DIR`, `XDG_CONFIG_HOME`,
 
 - Testes unitários: `cargo test --offline --lib`.
 - Render da lockscreen: `infinite-lock --dump /tmp/lock.png`.
+- Render do launcher: `infinite-launcher --dump /tmp/launcher.png --layout grid`.
 - Daemon headless:
 
 ```bash

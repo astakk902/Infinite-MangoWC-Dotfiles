@@ -8,6 +8,7 @@ use std::process::{Command, Stdio};
 
 pub const BINARIES: &[&str] = &[
     "infinite-shell",
+    "infinite-launcher",
     "infinite-lock",
     "infinite-installer",
     "wallpaper-picker",

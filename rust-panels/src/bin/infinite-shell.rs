@@ -26,6 +26,7 @@ USO:
   infinite-shell open [aba]              abre o painel
   infinite-shell close                   fecha o painel
   infinite-shell tab <aba>               troca a aba ativa
+  infinite-shell launcher                abre/fecha o launcher de aplicativos
   infinite-shell status                  mostra o estado do daemon
   infinite-shell reload                  recarrega a configuração
   infinite-shell quit                    encerra o daemon
@@ -44,7 +45,13 @@ USO:
   infinite-shell helper <ação>           operações privilegiadas (backlight, service)
   infinite-shell --version | --help
 
-ABAS: control (centro), music, appearance, launcher, system, profile, widgets",
+ABAS: control, appearance, wallpaper, bar, dock, cursor, desktop, workspaces,
+      windows, effects, launcher, monitors, keyboard, mouse, audio, network,
+      notifications, power, privacy, accessibility, language, extensions, apps,
+      session, advanced, about, music, profile, widgets, system
+
+O launcher de aplicativos (infinite-launcher) é um app independente, aberto
+pelo primeiro ícone da barra ou por 'infinite-shell toggle launcher' (Super+D).",
         ver = version()
     );
 }
@@ -84,6 +91,21 @@ fn toggle_picker() -> Result<String, String> {
         .spawn()
         .map_err(|e| format!("não foi possível abrir o seletor: {e}"))?;
     Ok("ok picker".into())
+}
+
+fn toggle_launcher() -> Result<String, String> {
+    match rust_panels::launcher::toggle()? {
+        "open" => Ok("ok launcher aberto".into()),
+        _ => Ok("ok launcher fechado".into()),
+    }
+}
+
+fn open_launcher() -> Result<String, String> {
+    if rust_panels::launcher::is_running() {
+        return Ok("ok launcher já aberto".into());
+    }
+    rust_panels::launcher::spawn()?;
+    Ok("ok launcher aberto".into())
 }
 
 fn daemon_alive() -> bool {
@@ -389,6 +411,7 @@ fn main() {
             rust_panels::core::spawn_lock_screen();
             std::process::exit(0);
         }
+        "launcher" | "app-launcher" => done(toggle_launcher()),
         "picker" | "wallpaper-picker" => done(toggle_picker()),
         "wallpaper" => {
             if args.len() < 2 {
@@ -398,6 +421,9 @@ fn main() {
             done(ipc(&format!("wallpaper {path}"), true));
         }
         "toggle" | "panel" => {
+            if args.get(1).map(|a| a.eq_ignore_ascii_case("launcher")).unwrap_or(false) {
+                done(toggle_launcher());
+            }
             let cmd = if args.len() > 1 {
                 format!("toggle {}", args[1])
             } else if cmd == "panel" {
@@ -408,6 +434,9 @@ fn main() {
             done(ipc(&cmd, true));
         }
         "open" => {
+            if args.get(1).map(|a| a.eq_ignore_ascii_case("launcher")).unwrap_or(false) {
+                done(open_launcher());
+            }
             let cmd = if args.len() > 1 { format!("open {}", args[1]) } else { "open".into() };
             done(ipc(&cmd, true));
         }

@@ -9,6 +9,7 @@ pub mod draw;
 pub mod equalizer;
 pub mod frame;
 pub mod idle;
+pub mod launcher;
 pub mod lyrics;
 pub mod mpris;
 pub mod overlay;

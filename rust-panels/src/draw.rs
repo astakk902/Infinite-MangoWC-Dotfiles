@@ -93,7 +93,7 @@ impl Painter {
 
     fn glyph(&mut self, ch: char, size: f32) -> &Glyph {
         let key = (ch, (size * 4.0) as u32);
-        if !self.glyphs.contains_key(&key) {
+        if self.glyphs.get(&key).is_none() {
             let glyph = self.rasterize(ch, size);
             self.glyphs.insert(key, glyph);
         }
@@ -194,15 +194,21 @@ impl Painter {
         let mut pen = x;
         let pm_w = pm.width() as i32;
         let pm_h = pm.height() as i32;
-        let cr = color.red();
-        let cg = color.green();
-        let cb = color.blue();
-        let ca = color.alpha();
+        let c = color.premultiply().to_color_u8();
+        let sr = c.red() as u32;
+        let sg = c.green() as u32;
+        let sb = c.blue() as u32;
+        let sa = c.alpha() as u32;
+        if sa == 0 {
+            return self.text_width(text, size);
+        }
+        let data = pm.data_mut();
+        let stride = pm_w as usize * 4;
         for ch in text.chars() {
             let glyph = self.glyph(ch, size);
             let gw = glyph.width as i32;
             let gh = glyph.height as i32;
-            if gw > 0 && gh > 0 && ca > 0.0 {
+            if gw > 0 && gh > 0 {
                 let gx = pen.round() as i32 + glyph.xmin;
                 let gy = baseline.round() as i32 + glyph.ymin;
                 let x0 = gx.max(0);
@@ -210,34 +216,27 @@ impl Painter {
                 let x1 = (gx + gw).min(pm_w);
                 let y1 = (gy + gh).min(pm_h);
                 if x1 > x0 && y1 > y0 {
-                    let data = pm.data_mut();
+                    let gw_u = gw as usize;
                     for py in y0..y1 {
-                        let row = ((py - gy) as usize) * (gw as usize);
-                        let dst_row = (py as usize) * (pm_w as usize);
+                        let row = ((py - gy) as usize) * gw_u;
+                        let cov_row = &glyph.coverage[row..row + gw_u];
+                        let dst_row = py as usize * stride;
                         for px in x0..x1 {
-                            let cov = glyph.coverage[row + (px - gx) as usize] as f32 / 255.0;
-                            if cov <= 0.0 {
+                            let cov = cov_row[(px - gx) as usize] as u32;
+                            if cov == 0 {
                                 continue;
                             }
-                            let sa = ca * cov;
-                            let inv = 1.0 - sa;
-                            let i = (dst_row + px as usize) * 4;
-                            let dst_a = data[i + 3] as f32 / 255.0;
-                            let out_a = sa + dst_a * inv;
-                            if out_a <= 0.0 {
-                                continue;
-                            }
-                            // tiny-skia stores premultiplied RGBA.
-                            let sr = cr * ca * cov;
-                            let sg = cg * ca * cov;
-                            let sb = cb * ca * cov;
-                            let dr = data[i] as f32 / 255.0;
-                            let dg = data[i + 1] as f32 / 255.0;
-                            let db = data[i + 2] as f32 / 255.0;
-                            data[i] = ((sr + dr * inv) * 255.0).round().min(255.0) as u8;
-                            data[i + 1] = ((sg + dg * inv) * 255.0).round().min(255.0) as u8;
-                            data[i + 2] = ((sb + db * inv) * 255.0).round().min(255.0) as u8;
-                            data[i + 3] = (out_a * 255.0).round().min(255.0) as u8;
+                            let inv = 255 - cov;
+                            let i = dst_row + (px as usize) * 4;
+                            // Integer source-over blend on premultiplied RGBA.
+                            let r = sr * cov + data[i] as u32 * inv;
+                            let g = sg * cov + data[i + 1] as u32 * inv;
+                            let b = sb * cov + data[i + 2] as u32 * inv;
+                            let a = sa * cov + data[i + 3] as u32 * inv;
+                            data[i] = div255(r);
+                            data[i + 1] = div255(g);
+                            data[i + 2] = div255(b);
+                            data[i + 3] = div255(a);
                         }
                     }
                 }
@@ -299,6 +298,13 @@ impl OutlineBuilder for SkiaOutline {
     fn close(&mut self) {
         self.pb.close();
     }
+}
+
+/// Rounded `x / 255` for 0..=65535, vectorizable and accurate to ±0.5.
+#[inline(always)]
+fn div255(x: u32) -> u8 {
+    let x = x + 128;
+    ((x + (x >> 8)) >> 8).min(255) as u8
 }
 
 pub fn round_rect_path(x: f32, y: f32, w: f32, h: f32, r: f32) -> Option<tiny_skia::Path> {

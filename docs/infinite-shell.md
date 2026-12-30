@@ -14,7 +14,8 @@ O código completo e a referência de todas as opções ficam em
 
 | Binário | Função |
 | --- | --- |
-| `infinite-shell` | CLI + daemon: barra, dock, moldura e overlay com 9 abas |
+| `infinite-shell` | CLI + daemon: barra, dock, moldura e overlay com 30 abas |
+| `infinite-launcher` | Launcher de aplicativos independente (8 layouts, toggle próprio) |
 | `infinite-lock` | Lockscreen Caelestia (`--greeter` para seletor de usuários) |
 | `infinite-installer` | Instalador TUI universal com sudo único |
 | `wallpaper-picker` | Seletor de wallpapers transparente (`SUPER+W`) |
@@ -29,6 +30,19 @@ O código completo e a referência de todas as opções ficam em
 - Widgets à esquerda/centro/direita: launcher, áreas de trabalho, janela
   ativa, música + letra (centro), CPU/RAM, volume, rede/Wi-Fi, bateria,
   relógio, clima e widgets personalizados.
+
+### Launcher independente
+
+O `infinite-launcher` é um binário/app separado do painel de configuração,
+com processo e layer-shell próprios. Abre pelo primeiro ícone da barra, por
+`SUPER+D` ou `infinite-shell toggle launcher`; o toggle single-instance usa
+`$XDG_RUNTIME_DIR/infinite-launcher.sock`. Layouts: `grid`, `list`, `compact`,
+`spotlight`, `sidebar`, `docked`, `rofi` e `mint`; busca instantânea,
+categorias, teclado (setas/Enter/Esc/Tab/PgUp/PgDn/Home/End/Backspace), mouse
+(hover, clique, scroll, clique fora fecha) e recarga de config em tempo real.
+A aba **Launcher** do painel só ajusta comportamento, layout, ícones, terminal
+e atalhos do app externo.
+- Primeiro ícone da barra (grid): abre/fecha o `infinite-launcher` independente.
 - Centro da barra: música com letra sincronizada; clicar abre a aba Música.
 - Dock inferior com ícones fixados/em execução, tamanho, opacidade, auto-hide
   e efeito de ampliação configuráveis. Modos de auto-hide: `off`, `hover`

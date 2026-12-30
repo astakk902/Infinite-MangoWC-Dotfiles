@@ -345,10 +345,21 @@ pub struct LauncherCfg {
     pub terminal: String,
     /// Icon theme name (padrão, material, feather, octicons, liquid glass).
     pub icon_theme: String,
+    /// Close the launcher right after an application is launched.
+    pub close_on_launch: bool,
+    /// Show application comments/descriptions in the launcher cards.
+    pub show_descriptions: bool,
 }
+
 impl Default for LauncherCfg {
     fn default() -> Self {
-        Self { layout: "grid".into(), terminal: "foot".into(), icon_theme: "padrão".into() }
+        Self {
+            layout: "grid".into(),
+            terminal: "foot".into(),
+            icon_theme: "padrão".into(),
+            close_on_launch: true,
+            show_descriptions: true,
+        }
     }
 }
 

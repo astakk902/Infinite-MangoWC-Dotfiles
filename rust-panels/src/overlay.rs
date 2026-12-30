@@ -71,10 +71,10 @@ pub(crate) enum Act {
     TogglePin(String),
     TogglePaletteApp(String),
     // Launcher
+    OpenLauncher,
     SetLayout(String),
-    Launch(String),
+    SetLauncherOpt(String, bool),
     Focus(Focus),
-    LauncherCat(usize),
     // System
     PowerMode(String),
     LightMode(String),
@@ -95,13 +95,12 @@ pub(crate) enum Act {
     CustomRemove(String),
     // Generic settings (25-session spec)
     ToggleSetting(String),
-    SetSettingText(String, String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Focus {
     None,
-    Search,
+    LauncherTerminal,
     ProfileName,
     PwOld,
     PwNew,
@@ -142,6 +141,20 @@ struct SliderGeom {
     w: f32,
 }
 
+#[derive(PartialEq, Eq)]
+struct ChromeKey {
+    w: u32,
+    h: u32,
+    tab: usize,
+    side_scroll: u32,
+    hover: Option<usize>,
+    chrome_hits: usize,
+    hour: i32,
+    min: i32,
+    profile: String,
+    pal: u64,
+}
+
 pub(crate) struct OverlayApp {
     pub(crate) core: Arc<Core>,
     stop: Arc<AtomicBool>,
@@ -156,14 +169,14 @@ pub(crate) struct OverlayApp {
     content_origin: (f32, f32),
     content_size: (f32, f32),
     content_pm: Option<Pixmap>,
+    chrome_pm: Option<Pixmap>,
+    chrome_key: Option<ChromeKey>,
     card_rect: (f32, f32, f32, f32),
     pub(crate) pointer: (f32, f32),
     pub(crate) focus: Focus,
     drag: Option<SliderKind>,
     drag_val: f32,
     pub(crate) search: String,
-    pub(crate) launcher_sel: usize,
-    pub(crate) launcher_cat: usize,
     pub(crate) apps_loaded: bool,
     pub(crate) apps: Vec<crate::apps::AppEntry>,
     pub(crate) store_rx: Option<Receiver<Result<Vec<CustomWidget>, String>>>,
@@ -199,7 +212,6 @@ impl OverlayApp {
         let cfg = core.cfg();
         let pal = core.palette();
         let tab = core.overlay_tab().min(TAB_COUNT - 1);
-        let focus = if tab == 10 { Focus::Search } else { Focus::None };
         let users = profile::system_users();
         let name_input = cfg.profile.name.clone();
         let mut app = Self {
@@ -217,14 +229,14 @@ impl OverlayApp {
             content_origin: (0.0, 0.0),
             content_size: (0.0, 0.0),
             content_pm: None,
+            chrome_pm: None,
+            chrome_key: None,
             card_rect: (0.0, 0.0, 0.0, 0.0),
             pointer: (-1.0, -1.0),
-            focus,
+            focus: Focus::None,
             drag: None,
             drag_val: 0.0,
             search: String::new(),
-            launcher_sel: 0,
-            launcher_cat: 0,
             apps_loaded: false,
             apps: Vec::new(),
             store_rx: None,
@@ -645,9 +657,6 @@ impl OverlayApp {
                     }
                 }, false);
             }
-            Act::SetSettingText(key, val) => {
-                self.core.update_config(|c| { c.settings.insert(key, val == "true"); }, false);
-            }
             Act::ToggleDock => self.core.update_config(|c| c.dock.enabled = !c.dock.enabled, false),
             Act::SetDockAutoHide(s) => {
                 self.core.update_config(|c| c.dock.auto_hide = s, false);
@@ -684,35 +693,29 @@ impl OverlayApp {
             Act::SetLayout(l) => {
                 self.core.update_config(|c| c.launcher.layout = l, false);
             }
-            Act::Launch(id) => {
-                let apps = self.core.apps();
-                if let Some(app) = crate::apps::find_app(&apps, &id)
-                    .or_else(|| crate::apps::find_for_appid(&apps, &id))
-                {
-                    let _ = crate::apps::launch_app(app, &self.cfg.launcher.terminal);
-                } else {
-                    let _ = crate::apps::shell_command(&id);
-                }
+            Act::OpenLauncher => {
                 self.core.close_overlay();
+                let _ = crate::launcher::toggle();
+            }
+            Act::SetLauncherOpt(key, val) => {
+                self.core.update_config(
+                    |c| match key.as_str() {
+                        "close_on_launch" => c.launcher.close_on_launch = val,
+                        "show_descriptions" => c.launcher.show_descriptions = val,
+                        _ => {}
+                    },
+                    false,
+                );
             }
             Act::Focus(f) => {
                 match f {
                     Focus::ProfileName => self.name_input = self.cfg.profile.name.clone(),
                     Focus::PaletteHex => self.search = String::new(),
                     Focus::WeatherCity => self.search = self.cfg.weather.city.clone(),
-                    Focus::PwOld | Focus::PwNew | Focus::PwConfirm => {}
-                    _ => {}
+                    Focus::LauncherTerminal => self.search = self.cfg.launcher.terminal.clone(),
+                    Focus::PwOld | Focus::PwNew | Focus::PwConfirm | Focus::None => {}
                 }
                 self.focus = f;
-                if f != Focus::Search {
-                    // Non-search inputs reuse their own storage; leave the
-                    // launcher search query untouched.
-                }
-            }
-            Act::LauncherCat(i) => {
-                self.launcher_cat = i;
-                self.launcher_sel = 0;
-                self.scroll[10] = 0.0;
             }
             Act::PowerMode(m) => self.core.set_power_mode(&m),
             Act::LightMode(m) => self.core.set_light_mode(&m),
@@ -868,7 +871,7 @@ impl OverlayApp {
 
     fn after_tab_change(&mut self, tab: usize) {
         self.last_tab = tab;
-        self.focus = if tab == 10 { Focus::Search } else { Focus::None };
+        self.focus = Focus::None;
         self.confirm_power = None;
         if tab == 28 {
             if !self.store_requested {
@@ -879,7 +882,7 @@ impl OverlayApp {
             self.ensure_candidates(false);
             self.users = profile::system_users();
         }
-        if tab == 10 || tab == 1 {
+        if tab == 1 {
             self.ensure_apps();
         }
     }
@@ -1029,8 +1032,6 @@ impl OverlayApp {
         }
         let pal = self.pal.clone();
 
-        // Dim backdrop.
-        fill_round_rect(pm, 0.0, 0.0, w, h, 0.0, Color::from_rgba8(0, 0, 0, 120));
         let margin = if w < 1000.0 || h < 650.0 { 12.0 } else { 24.0 };
         let card_w = (w - margin * 2.0).min(1060.0);
         let card_h = (h - margin * 2.0).min(690.0);
@@ -1038,21 +1039,7 @@ impl OverlayApp {
         let cy = (h - card_h) / 2.0;
         self.card_rect = (cx, cy, card_w, card_h);
 
-        draw_panel_bg(pm, &pal, cx, cy, card_w, card_h, 20.0, 0.97);
-
         let side_w = if card_w < 780.0 { 146.0 } else { 176.0 };
-        // Sidebar separator.
-        fill_round_rect(pm, cx + side_w, cy + 18.0, 1.0, card_h - 36.0, 0.0, pal.border());
-
-        // Brand.
-        let bx = cx + 18.0;
-        let by = cy + 18.0;
-        fill_round_rect(pm, bx, by, 30.0, 30.0, 10.0, pal.primary());
-        draw_icon_box(painter, pm, bx + 15.0, by + 15.0, ICON_LAUNCHER, 13.0, pal.color("onPrimary", 0xff101418));
-        painter.text(pm, bx + 38.0, by + 14.0, "Pulsar", 13.0, pal.fg());
-        painter.text(pm, bx + 38.0, by + 27.0, "Shell", 9.5, pal.dim());
-
-        // Tabs (scrollable sidebar).
         let tab_x = cx + 10.0;
         let tab_w = side_w - 20.0;
         let tab_h = 28.0f32;
@@ -1062,9 +1049,13 @@ impl OverlayApp {
         let side_h = (side_bottom - side_top).max(40.0);
         let total_h = TABS.len() as f32 * tab_step + 6.0 * 18.0;
         let max_side_scroll = (total_h - side_h).max(0.0);
-        if self.sidebar_scroll > max_side_scroll { self.sidebar_scroll = max_side_scroll; }
-        if self.sidebar_scroll < 0.0 { self.sidebar_scroll = 0.0; }
-        let mut ty = side_top - self.sidebar_scroll;
+        if self.sidebar_scroll > max_side_scroll {
+            self.sidebar_scroll = max_side_scroll;
+        }
+        if self.sidebar_scroll < 0.0 {
+            self.sidebar_scroll = 0.0;
+        }
+        let sidebar_scroll = self.sidebar_scroll;
         let group_of = |i: usize| -> Option<&'static str> {
             match i {
                 1 => Some("PERSONALIZAÇÃO"),
@@ -1076,126 +1067,219 @@ impl OverlayApp {
                 _ => None,
             }
         };
-        for (i, (id, label, glyph)) in TABS.iter().enumerate() {
-            let _ = id;
+        let mut rows: Vec<(usize, f32)> = Vec::new();
+        let mut groups: Vec<(&'static str, f32)> = Vec::new();
+        let mut ty = side_top - sidebar_scroll;
+        for (i, _) in TABS.iter().enumerate() {
             if let Some(g) = group_of(i) {
                 let gy = ty;
                 ty += 18.0;
                 if gy + 14.0 >= side_top && gy <= side_bottom {
-                    painter.text_top(pm, tab_x + 4.0, gy + 2.0, g, 7.5, pal.dim());
+                    groups.push((g, gy));
                 }
             }
             let row_y = ty;
             ty += tab_step;
-            if row_y + tab_h < side_top || row_y > side_bottom { continue; }
-            let idx = self.hits.len();
-            let hover = self.hover == Some(idx);
-            let active = i == cur;
-            let bg = if active {
-                with_alpha_value(pal.primary(), 0.92)
-            } else if hover {
-                pal.hover()
-            } else {
-                Color::TRANSPARENT
-            };
-            if active || hover {
-                fill_round_rect(pm, tab_x, row_y, tab_w, tab_h, 9.0, bg);
+            if row_y + tab_h < side_top || row_y > side_bottom {
+                continue;
             }
-            let col = if active { pal.color("onPrimary", 0xff101418) } else { pal.fg() };
-            draw_icon_box(painter, pm, tab_x + 18.0, row_y + tab_h / 2.0, glyph, 11.0, col);
-            let lbl = fit_text(painter, label, 9.5, tab_w - 34.0);
-            painter.text(pm, tab_x + 34.0, row_y + tab_h / 2.0 + painter.ascent(9.5) * 0.35, &lbl, 9.5, col);
-            self.hit_screen(tab_x, row_y, tab_w, tab_h, Act::Tab(i));
-        }
-        // Sidebar scroll indicator
-        if max_side_scroll > 1.0 {
-            let track_x = cx + side_w - 5.0;
-            let track_h = side_h;
-            fill_round_rect(pm, track_x, side_top, 2.0, track_h, 1.0, with_alpha_value(pal.fg(), 0.08));
-            let view_frac = (side_h / (side_h + max_side_scroll)).clamp(0.08, 1.0);
-            let thumb_h = (track_h * view_frac).max(16.0);
-            let thumb_y = side_top + (self.sidebar_scroll / max_side_scroll) * (track_h - thumb_h);
-            fill_round_rect(pm, track_x, thumb_y, 2.0, thumb_h, 1.0, with_alpha_value(pal.primary(), 0.65));
+            rows.push((i, row_y));
         }
 
-        // Sidebar footer: profile.
+        // Register the static chrome hits first; content hits are appended
+        // afterwards during content draw, keeping the hover indices stable.
+        for (i, row_y) in &rows {
+            self.hit_screen(tab_x, *row_y, tab_w, tab_h, Act::Tab(*i));
+        }
         let name = profile::display_name(&self.cfg.profile.name);
         let init = profile::initial_of(&name);
         let fy = cy + card_h - 56.0;
-        fill_round_rect(pm, tab_x, fy, tab_w, 40.0, 12.0, with_alpha_value(pal.soft(), 0.7));
-        fill_round_rect(pm, tab_x + 8.0, fy + 8.0, 24.0, 24.0, 12.0, pal.primary());
-        draw_text_center(painter, pm, tab_x + 20.0, fy + 12.5, &init, 11.0, pal.color("onPrimary", 0xff101418));
-        let shown = fit_text(painter, &name, 10.5, tab_w - 48.0);
-        painter.text(pm, tab_x + 38.0, fy + 24.0, &shown, 10.5, pal.fg());
         self.hit_screen(tab_x, fy, tab_w, 40.0, Act::Tab(27));
+        let lock_x = cx + card_w - 74.0;
+        let lock_y = cy + 15.0;
+        self.hit_screen(lock_x, lock_y, 28.0, 28.0, Act::Lock);
+        let close_x = cx + card_w - 40.0;
+        self.hit_screen(close_x, lock_y, 28.0, 28.0, Act::Close);
+        let chrome_hits = self.hits.len();
+        let chrome_hover = self.hover.filter(|i| *i < chrome_hits);
+        let lock_idx = rows.len() + 1;
+        let close_idx = rows.len() + 2;
 
-        // Header.
         let main_x = cx + side_w + 1.0;
         let main_w = card_w - side_w - 1.0;
         let header_h = 54.0;
-        let (_, title, _) = TABS[cur];
-        let subtitles = [
-            "Controles rápidos, mídia, clima e desempenho",
-            "Paleta, tema, ícones, barra, dock e animações",
-            "Imagem, slides, ajuste e comportamento do wallpaper",
-            "Posição, tamanho, opacidade e zona exclusiva da barra",
-            "Posição, auto-hide, tamanho e apps fixados",
-            "Tema, tamanho e comportamento do cursor",
-            "Ícones, grade e comportamento da área de trabalho",
-            "Quantidade, navegação e comportamento dos workspaces",
-            "Foco, tiling, gaps e regras de janelas",
-            "Duração, curvas, blur, sombras e transições",
-            "Layouts, busca e comportamento do launcher",
-            "Resolução, escala, orientação e luz noturna",
-            "Layout, repetição e atalhos",
-            "Velocidade, rolagem e gestos",
-            "Saída, entrada, volume e sons",
-            "Wi-Fi, Bluetooth, VPN e DNS",
-            "Regras, DND e histórico de notificações",
-            "Perfis de energia e suspensão",
-            "Bloqueio, permissões e privacidade",
-            "Contraste, texto e redução de animações",
-            "Idioma, formatos e fuso horário",
-            "Plugins, repositórios e permissões",
-            "Apps padrão, autostart e associações",
-            "Login, sessão e serviços do shell",
-            "Logs, renderização, debug e reset",
-            "Versão, licença e informações do Pulsar Shell",
-            "Player, letras, equalizador e wallpapers",
-            "Nome, avatar, usuários e senha",
-            "Widgets da barra e loja de widgets",
-            "Informações, energia e ações do sistema",
-        ];
-
-        painter.text(pm, main_x + 22.0, cy + 24.0, title, 16.0, pal.fg());
-        painter.text(pm, main_x + 22.0, cy + 41.0, subtitles.get(cur).copied().unwrap_or(""), 9.5, pal.dim());
-
-        // Header clock + buttons.
         let t = local_time();
-        let clock = format!("{:02}:{:02}", t.hour, t.min);
-        draw_text_right(painter, pm, cx + card_w - 88.0, cy + 19.0, &clock, 15.0, pal.fg());
-        draw_text_right(
-            painter,
-            pm,
-            cx + card_w - 88.0,
-            cy + 36.0,
-            &format!("{} {:02}", ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].get(t.weekday.clamp(0, 6) as usize).unwrap_or(&""), t.day),
-            9.0,
-            pal.dim(),
-        );
-        // Lock.
-        let lock_x = cx + card_w - 74.0;
-        let lock_y = cy + 15.0;
-        let idx = self.hits.len();
-        let hover = self.hover == Some(idx);
-        draw_icon_button(painter, pm, &pal, lock_x, lock_y, 28.0, ICON_LOCK, false, hover);
-        self.hit_screen(lock_x, lock_y, 28.0, 28.0, Act::Lock);
-        // Close.
-        let close_x = cx + card_w - 40.0;
-        let idx = self.hits.len();
-        let hover = self.hover == Some(idx);
-        draw_icon_button(painter, pm, &pal, close_x, lock_y, 28.0, ICON_CLOSE, false, hover);
-        self.hit_screen(close_x, lock_y, 28.0, 28.0, Act::Close);
+        let key = ChromeKey {
+            w: pm.width(),
+            h: pm.height(),
+            tab: cur,
+            side_scroll: sidebar_scroll.to_bits(),
+            hover: chrome_hover,
+            chrome_hits,
+            hour: t.hour,
+            min: t.min,
+            profile: name.clone(),
+            pal: pal.fingerprint(),
+        };
+        let size_ok = self
+            .chrome_pm
+            .as_ref()
+            .map(|p| p.width() == pm.width() && p.height() == pm.height())
+            .unwrap_or(false);
+        if !size_ok {
+            self.chrome_pm = Pixmap::new(pm.width(), pm.height());
+            self.chrome_key = None;
+        }
+        if self.chrome_key.as_ref() != Some(&key) {
+            if let Some(cpm) = self.chrome_pm.as_mut() {
+                // Full-screen dim fill (fast direct fill instead of a path).
+                cpm.fill(Color::from_rgba8(0, 0, 0, 120));
+                draw_panel_bg(cpm, &pal, cx, cy, card_w, card_h, 20.0, 0.97);
+                fill_round_rect(cpm, cx + side_w, cy + 18.0, 1.0, card_h - 36.0, 0.0, pal.border());
+
+                // Brand.
+                let bx = cx + 18.0;
+                let by = cy + 18.0;
+                fill_round_rect(cpm, bx, by, 30.0, 30.0, 10.0, pal.primary());
+                draw_icon_box(painter, cpm, bx + 15.0, by + 15.0, ICON_LAUNCHER, 13.0, pal.color("onPrimary", 0xff101418));
+                painter.text(cpm, bx + 38.0, by + 14.0, "Pulsar", 13.0, pal.fg());
+                painter.text(cpm, bx + 38.0, by + 27.0, "Shell", 9.5, pal.dim());
+
+                for (g, gy) in &groups {
+                    painter.text_top(cpm, tab_x + 4.0, *gy + 2.0, g, 7.5, pal.dim());
+                }
+                for (vi, (i, row_y)) in rows.iter().enumerate() {
+                    let hover = chrome_hover == Some(vi);
+                    let active = *i == cur;
+                    let bg = if active {
+                        with_alpha_value(pal.primary(), 0.92)
+                    } else if hover {
+                        pal.hover()
+                    } else {
+                        Color::TRANSPARENT
+                    };
+                    if active || hover {
+                        fill_round_rect(cpm, tab_x, *row_y, tab_w, tab_h, 9.0, bg);
+                    }
+                    let col = if active { pal.color("onPrimary", 0xff101418) } else { pal.fg() };
+                    let (_, label, glyph) = TABS[*i];
+                    draw_icon_box(painter, cpm, tab_x + 18.0, *row_y + tab_h / 2.0, glyph, 11.0, col);
+                    let lbl = fit_text(painter, label, 9.5, tab_w - 34.0);
+                    painter.text(
+                        cpm,
+                        tab_x + 34.0,
+                        *row_y + tab_h / 2.0 + painter.ascent(9.5) * 0.35,
+                        &lbl,
+                        9.5,
+                        col,
+                    );
+                }
+                // Sidebar scroll indicator.
+                if max_side_scroll > 1.0 {
+                    let track_x = cx + side_w - 5.0;
+                    let track_h = side_h;
+                    fill_round_rect(cpm, track_x, side_top, 2.0, track_h, 1.0, with_alpha_value(pal.fg(), 0.08));
+                    let view_frac = (side_h / (side_h + max_side_scroll)).clamp(0.08, 1.0);
+                    let thumb_h = (track_h * view_frac).max(16.0);
+                    let thumb_y = side_top + (sidebar_scroll / max_side_scroll) * (track_h - thumb_h);
+                    fill_round_rect(cpm, track_x, thumb_y, 2.0, thumb_h, 1.0, with_alpha_value(pal.primary(), 0.65));
+                }
+
+                // Sidebar footer: profile.
+                fill_round_rect(cpm, tab_x, fy, tab_w, 40.0, 12.0, with_alpha_value(pal.soft(), 0.7));
+                fill_round_rect(cpm, tab_x + 8.0, fy + 8.0, 24.0, 24.0, 12.0, pal.primary());
+                draw_text_center(painter, cpm, tab_x + 20.0, fy + 12.5, &init, 11.0, pal.color("onPrimary", 0xff101418));
+                let shown = fit_text(painter, &name, 10.5, tab_w - 48.0);
+                painter.text(cpm, tab_x + 38.0, fy + 24.0, &shown, 10.5, pal.fg());
+
+                // Header.
+                let (_, title, _) = TABS[cur];
+                let subtitles = [
+                    "Controles rápidos, mídia, clima e desempenho",
+                    "Paleta, tema, ícones, barra, dock e animações",
+                    "Imagem, slides, ajuste e comportamento do wallpaper",
+                    "Posição, tamanho, opacidade e zona exclusiva da barra",
+                    "Posição, auto-hide, tamanho e apps fixados",
+                    "Tema, tamanho e comportamento do cursor",
+                    "Ícones, grade e comportamento da área de trabalho",
+                    "Quantidade, navegação e comportamento dos workspaces",
+                    "Foco, tiling, gaps e regras de janelas",
+                    "Duração, curvas, blur, sombras e transições",
+                    "Layouts, busca e comportamento do launcher",
+                    "Resolução, escala, orientação e luz noturna",
+                    "Layout, repetição e atalhos",
+                    "Velocidade, rolagem e gestos",
+                    "Saída, entrada, volume e sons",
+                    "Wi-Fi, Bluetooth, VPN e DNS",
+                    "Regras, DND e histórico de notificações",
+                    "Perfis de energia e suspensão",
+                    "Bloqueio, permissões e privacidade",
+                    "Contraste, texto e redução de animações",
+                    "Idioma, formatos e fuso horário",
+                    "Plugins, repositórios e permissões",
+                    "Apps padrão, autostart e associações",
+                    "Login, sessão e serviços do shell",
+                    "Logs, renderização, debug e reset",
+                    "Versão, licença e informações do Pulsar Shell",
+                    "Player, letras, equalizador e wallpapers",
+                    "Nome, avatar, usuários e senha",
+                    "Widgets da barra e loja de widgets",
+                    "Informações, energia e ações do sistema",
+                ];
+                painter.text(cpm, main_x + 22.0, cy + 24.0, title, 16.0, pal.fg());
+                painter.text(
+                    cpm,
+                    main_x + 22.0,
+                    cy + 41.0,
+                    subtitles.get(cur).copied().unwrap_or(""),
+                    9.5,
+                    pal.dim(),
+                );
+                let clock = format!("{:02}:{:02}", t.hour, t.min);
+                draw_text_right(painter, cpm, cx + card_w - 88.0, cy + 19.0, &clock, 15.0, pal.fg());
+                draw_text_right(
+                    painter,
+                    cpm,
+                    cx + card_w - 88.0,
+                    cy + 36.0,
+                    &format!(
+                        "{} {:02}",
+                        ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"]
+                            .get(t.weekday.clamp(0, 6) as usize)
+                            .unwrap_or(&""),
+                        t.day
+                    ),
+                    9.0,
+                    pal.dim(),
+                );
+                draw_icon_button(
+                    painter,
+                    cpm,
+                    &pal,
+                    lock_x,
+                    lock_y,
+                    28.0,
+                    ICON_LOCK,
+                    false,
+                    chrome_hover == Some(lock_idx),
+                );
+                draw_icon_button(
+                    painter,
+                    cpm,
+                    &pal,
+                    close_x,
+                    lock_y,
+                    28.0,
+                    ICON_CLOSE,
+                    false,
+                    chrome_hover == Some(close_idx),
+                );
+            }
+            self.chrome_key = Some(key);
+        }
+        if let Some(cpm) = &self.chrome_pm {
+            pm.data_mut().copy_from_slice(cpm.data());
+        }
 
         // Content area with reusable offscreen pixmap (provides clipping).
         let content_x = main_x;
@@ -1316,6 +1400,11 @@ impl crate::shell::App for OverlayApp {
         self.draw_inner(painter, pm);
     }
 
+    fn opaque(&self) -> bool {
+        // draw_inner paints the full-screen backdrop itself (cached chrome).
+        true
+    }
+
     fn pointer_motion_dirty(&mut self, x: f64, y: f64) -> bool {
         let (x, y) = (x as f32, y as f32);
         self.pointer = (x, y);
@@ -1408,19 +1497,19 @@ impl crate::shell::App for OverlayApp {
         if !pressed {
             return;
         }
-        let cur = self.core.overlay_tab().min(TAB_COUNT - 1);
         if sym == Keysym::Escape {
             match self.focus {
-                Focus::ProfileName | Focus::PwOld | Focus::PwNew | Focus::PwConfirm | Focus::PaletteHex | Focus::WeatherCity => {
+                Focus::ProfileName
+                | Focus::PwOld
+                | Focus::PwNew
+                | Focus::PwConfirm
+                | Focus::PaletteHex
+                | Focus::WeatherCity
+                | Focus::LauncherTerminal => {
                     self.focus = Focus::None;
                     return;
                 }
-                Focus::Search if !self.search.is_empty() => {
-                    self.search.clear();
-                    self.launcher_sel = 0;
-                    return;
-                }
-                _ => {
+                Focus::None => {
                     self.core.close_overlay();
                     return;
                 }
@@ -1428,13 +1517,18 @@ impl crate::shell::App for OverlayApp {
         }
         if sym == Keysym::Return || sym == Keysym::KP_Enter {
             match self.focus {
-                Focus::Search => {
-                    let sel = self.launcher_sel;
-                    let list = tab_launcher::filtered_apps(self);
-                    if let Some(app) = list.get(sel) {
-                        let id = app.id.clone();
-                        self.execute(Act::Launch(id));
+                Focus::LauncherTerminal => {
+                    let term = self.search.trim().to_string();
+                    if !term.is_empty() {
+                        self.core.update_config(
+                            |c| {
+                                c.launcher.terminal = term.clone();
+                            },
+                            false,
+                        );
+                        self.core.set_notice("Terminal do launcher atualizado");
                     }
+                    self.focus = Focus::None;
                 }
                 Focus::ProfileName => {
                     let name = self.name_input.trim().to_string();
@@ -1484,9 +1578,8 @@ impl crate::shell::App for OverlayApp {
         }
         if sym == Keysym::BackSpace || sym == Keysym::Delete {
             match self.focus {
-                Focus::Search => {
+                Focus::LauncherTerminal => {
                     self.search.pop();
-                    self.launcher_sel = 0;
                 }
                 Focus::ProfileName => {
                     self.name_input.pop();
@@ -1508,14 +1601,6 @@ impl crate::shell::App for OverlayApp {
             return;
         }
         if sym == Keysym::Up || sym == Keysym::Down {
-            if cur == 10 && self.focus == Focus::Search {
-                let count = tab_launcher::filtered_apps(self).len();
-                if count > 0 {
-                    let delta: i32 = if sym == Keysym::Down { 1 } else { -1 };
-                    let sel = (self.launcher_sel as i32 + delta).clamp(0, count as i32 - 1);
-                    self.launcher_sel = sel as usize;
-                }
-            }
             return;
         }
         if let Some(text) = utf8 {
@@ -1524,10 +1609,9 @@ impl crate::shell::App for OverlayApp {
                     continue;
                 }
                 match self.focus {
-                    Focus::Search => {
-                        if self.search.chars().count() < 80 {
+                    Focus::LauncherTerminal => {
+                        if self.search.chars().count() < 64 {
                             self.search.push(ch);
-                            self.launcher_sel = 0;
                         }
                     }
                     Focus::ProfileName => {
@@ -1591,7 +1675,7 @@ impl crate::shell::App for OverlayApp {
             self.last_live_refresh = Instant::now();
             dirty = true;
         }
-        if (cur == 10 || cur == 1) && !self.apps_loaded {
+        if cur == 1 && !self.apps_loaded {
             self.ensure_apps();
             dirty = true;
         }
@@ -1647,8 +1731,14 @@ impl crate::shell::App for OverlayApp {
             }
         }
         // Progress/position refresh while playing.
-        if self.core.mpris.lock().map(|m| m.is_playing()).unwrap_or(false) {
-            let pos = self.core.mpris.lock().map(|m| m.position_now_us()).unwrap_or(0);
+        let pos = self.core.mpris.lock().ok().and_then(|m| {
+            if m.is_playing() {
+                Some(m.position_now_us())
+            } else {
+                None
+            }
+        });
+        if let Some(pos) = pos {
             let step = pos / 500_000;
             if step != self.last_pos_step {
                 self.last_pos_step = step;
