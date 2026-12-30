@@ -55,6 +55,10 @@ pub const TABS: &[(&str, &str, &str)] = &[
 
 pub fn tab_index(name: &str) -> Option<usize> {
     let n = name.trim().to_lowercase();
+    // Exact tab ids always win over legacy aliases (e.g. "power").
+    if let Some(pos) = TABS.iter().position(|(id, _, _)| *id == n) {
+        return Some(pos);
+    }
     let alias = match n.as_str() {
         "center" | "centro" | "control" | "controle" | "home" => "control",
         "music" | "musica" | "música" => "music",
@@ -842,7 +846,7 @@ impl Core {
             cfg_a.unwrap_or(false)
         };
         let want_cava = track.is_playing()
-            && (cfg_cava_widget || (self.overlay_open() && self.overlay_tab() == 1));
+            && (cfg_cava_widget || (self.overlay_open() && self.overlay_tab() == 26));
         self.cava.set_active(want_cava);
 
         // Custom widget outputs fingerprint.
@@ -1398,5 +1402,32 @@ impl RevWatch {
         self.wallpaper = w;
         self.thumbs = t;
         changed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tab_ids_and_aliases_resolve() {
+        assert_eq!(TABS.len(), 30);
+        for (i, (id, _, _)) in TABS.iter().enumerate() {
+            assert_eq!(tab_index(id), Some(i), "aba {id} deve resolver para {i}");
+            assert_eq!(tab_id(i), *id);
+        }
+        assert_eq!(tab_index("tema"), tab_index("appearance"));
+        assert_eq!(tab_index("papel de parede"), tab_index("wallpaper"));
+        assert_eq!(tab_index("paineis"), tab_index("bar"));
+        assert_eq!(tab_index("janelas"), tab_index("windows"));
+        assert_eq!(tab_index("idioma"), tab_index("language"));
+        assert_eq!(tab_index("sobre"), tab_index("about"));
+        assert_eq!(tab_index("loja"), tab_index("widgets"));
+        assert_eq!(tab_index("perfil"), tab_index("profile"));
+        assert_eq!(tab_index("musica"), tab_index("music"));
+        assert_eq!(tab_index("power"), Some(17));
+        assert_eq!(tab_index("apps"), Some(22));
+        assert_eq!(tab_index("system"), Some(29));
+        assert_eq!(tab_index("nao-existe"), None);
     }
 }

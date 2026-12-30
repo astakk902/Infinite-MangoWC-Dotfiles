@@ -31,7 +31,7 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
     let track = app.core.mpris.lock().map(|m| m.clone()).unwrap_or_default();
     let lyrics = app.core.lyrics();
     let weather = app.core.weather.snapshot();
-    let oy = -app.scroll[1];
+    let oy = -app.scroll[26];
     let pad = 16.0f32;
     let card_x = pad;
     let card_w = w - pad * 2.0;
@@ -554,6 +554,6 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
     }
     layout_y += wh + 10.0;
 
-    app.max_scroll[1] = (layout_y - h).max(0.0);
+    app.max_scroll[26] = (layout_y - h).max(0.0);
     let _ = Color::TRANSPARENT;
 }

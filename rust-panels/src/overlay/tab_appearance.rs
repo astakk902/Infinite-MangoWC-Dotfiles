@@ -29,7 +29,7 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
     }
     let pal = app.pal.clone();
     let cfg = app.cfg.clone();
-    let oy = -app.scroll[2];
+    let oy = -app.scroll[1];
     let pad = 16.0f32;
     let card_x = pad;
     let card_w = w - pad * 2.0;
@@ -505,5 +505,5 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
     }
     layout_y += ico_h + 12.0;
 
-    app.max_scroll[2] = (layout_y - h).max(0.0);
+    app.max_scroll[1] = (layout_y - h).max(0.0);
 }

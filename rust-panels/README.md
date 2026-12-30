@@ -130,35 +130,28 @@ o painel de música. Cliques na barra usam o mesmo `Core` do daemon.
   `docked` (Windows: fileira horizontal), `rofi` (lista centralizada compacta)
   e `mint` (categorias + lista, estilo Linux Mint), busca, cálculo simples e
   terminal configurável (`launcher.terminal`).
-- Overlay único com 9 abas:
-  1. **Centro** — CPU/RAM/uptime/bateria, toggles de Wi-Fi, Bluetooth,
-     microfone e som, modo de energia, modo leve, sliders de volume/brilho,
-     agora tocando, clima atual e previsão semanal com sensação térmica,
-     ações de bloquear/suspender/reiniciar/desligar;
-  2. **Música** — capa, título/artista, letras, controles
-     anterior/play/próxima, equalizador com 8 presets (`flat`, `bass`,
-     `voice`, `treble`, `rock`, `pop`, `eletrônico`, `clássico`) e Cava em
-     tempo real, grade de wallpapers com thumbnails e troca por clique;
-  3. **Aparência** — paleta Matugen (modo claro/escuro, esquema, fonte
-     wallpaper/cor fixa, cor personalizada, contraste, modo adaptativo,
-     seleção de apps que recebem a paleta), animação/duração/FPS da troca de
-     wallpaper, modo da barra, opções do dock e opções de ícones
-     (Padrão, Material, Feather, Octicons e Liquid Glass);
-  4. **Launcher** — escolha do layout e busca/teste do launcher;
-  5. **Sistema** — informações do hardware/sistema/RAM do shell, modos de
-     energia (`economy`/`balanced`/`performance`), modos leves
-     (`normal`/`light`/`ultra`), recarregar config, abrir instalador, bloquear,
-     suspender, reiniciar e desligar;
-  6. **Perfil** — nome de exibição, avatar (arquivo ou `~/.face`), lista de
-     usuários do sistema e troca de senha via PAM;
-  7. **Widgets** — organizar widgets da barra (esquerda/centro/direita) e
-     loja de widgets com catálogo pronto + índice remoto configurável em
-     `store.index_url`;
-  8. **Dock** — customização dedicada do dock: ativar, ampliar, apps abertos,
-     modo de auto-hide, opacidade, tamanho dos ícones, fixados e adicionar
-     aplicativos;
-  9. **Bar** — barra superior: modos, opacidade, arredondamento, zona
-     exclusiva (`zone_enabled`) e percentual da zona (`zone_pct`).
+- Overlay único com sidebar rolável e agrupada (30 entradas): as 25 sessões
+  de configuração da referência (`docs/settings-sessions.md`) + extras:
+  - **Painel** — Centro (controles rápidos, mídia, clima e desempenho)
+  - **Personalização** — Aparência (paleta Matugen, tema, ícones/Liquid
+    Glass, barra, dock, animações), Papel de parede (imagem, slides, ajuste),
+    Painéis (barra: modos, opacidade, raio, zona exclusiva), Dock (auto-hide,
+    tamanho, opacidade, fixados), Cursor e ponteiro
+  - **Ambiente de trabalho** — Área de trabalho, Workspaces, Janelas, Efeitos
+    e animações, Launcher (layouts `grid`, `list`, `compact`, `spotlight`,
+    `sidebar`, `docked`, `rofi`, `mint`)
+  - **Dispositivos** — Monitores, Teclado e atalhos, Mouse e touchpad, Áudio,
+    Bluetooth e rede
+  - **Sistema** — Notificações, Energia, Privacidade e segurança,
+    Acessibilidade, Idioma e região
+  - **Gerenciamento** — Extensões e plugins, Aplicativos, Inicialização e
+    sessão, Avançado, Sobre o Pulsar Shell
+  - **Extras do shell** — Música (player, letras, equalizador, Cava,
+    wallpapers), Perfil (avatar, usuários, senha), Widgets (barra + loja) e
+    Sistema (hardware, modos de energia/leve, ações)
+  - As sessões novas usam a página genérica `tab_settings.rs`; toggles são
+    persistidos em `config.settings` e os que têm backend real (animações,
+    barra, dock, launcher, paleta, clima, perfil etc.) aplicam na config.
 
 O overlay fecha com `Esc`, botão direito, clique fora ou pelo IPC. O teclado
 só é capturado exclusivamente enquanto ele está aberto.

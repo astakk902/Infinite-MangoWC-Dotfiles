@@ -21,7 +21,7 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
     let cfg = app.cfg.clone();
     let custom = app.core.custom_widgets();
     let builtins = widgets::builtin_catalog();
-    let oy = -app.scroll[6];
+    let oy = -app.scroll[28];
     let pad = 16.0f32;
     let card_x = pad;
     let card_w = w - pad * 2.0;
@@ -245,5 +245,5 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
     }
     layout_y += store_h + 12.0;
 
-    app.max_scroll[6] = (layout_y - h).max(0.0);
+    app.max_scroll[28] = (layout_y - h).max(0.0);
 }

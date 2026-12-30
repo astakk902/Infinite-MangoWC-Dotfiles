@@ -199,7 +199,7 @@ impl OverlayApp {
         let cfg = core.cfg();
         let pal = core.palette();
         let tab = core.overlay_tab().min(TAB_COUNT - 1);
-        let focus = if tab == 3 { Focus::Search } else { Focus::None };
+        let focus = if tab == 10 { Focus::Search } else { Focus::None };
         let users = profile::system_users();
         let name_input = cfg.profile.name.clone();
         let mut app = Self {
@@ -254,7 +254,7 @@ impl OverlayApp {
             last_live_refresh: Instant::now(),
         };
         // Start store fetch immediately if opened on widgets tab.
-        if tab == 6 {
+        if tab == 28 {
             app.start_store_fetch();
         }
         app
@@ -712,7 +712,7 @@ impl OverlayApp {
             Act::LauncherCat(i) => {
                 self.launcher_cat = i;
                 self.launcher_sel = 0;
-                self.scroll[3] = 0.0;
+                self.scroll[10] = 0.0;
             }
             Act::PowerMode(m) => self.core.set_power_mode(&m),
             Act::LightMode(m) => self.core.set_light_mode(&m),
@@ -868,18 +868,18 @@ impl OverlayApp {
 
     fn after_tab_change(&mut self, tab: usize) {
         self.last_tab = tab;
-        self.focus = if tab == 3 { Focus::Search } else { Focus::None };
+        self.focus = if tab == 10 { Focus::Search } else { Focus::None };
         self.confirm_power = None;
-        if tab == 6 {
+        if tab == 28 {
             if !self.store_requested {
                 self.start_store_fetch();
             }
         }
-        if tab == 5 {
+        if tab == 27 {
             self.ensure_candidates(false);
             self.users = profile::system_users();
         }
-        if tab == 3 || tab == 2 {
+        if tab == 10 || tab == 1 {
             self.ensure_apps();
         }
     }
@@ -1508,7 +1508,7 @@ impl crate::shell::App for OverlayApp {
             return;
         }
         if sym == Keysym::Up || sym == Keysym::Down {
-            if cur == 3 && self.focus == Focus::Search {
+            if cur == 10 && self.focus == Focus::Search {
                 let count = tab_launcher::filtered_apps(self).len();
                 if count > 0 {
                     let delta: i32 = if sym == Keysym::Down { 1 } else { -1 };
@@ -1587,19 +1587,19 @@ impl crate::shell::App for OverlayApp {
         }
         // CPU/RAM/battery cards on control/system refresh at a modest cadence
         // while visible instead of forcing a full redraw every second.
-        if (cur == 0 || cur == 4) && self.last_live_refresh.elapsed() >= Duration::from_secs(3) {
+        if (cur == 0 || cur == 29) && self.last_live_refresh.elapsed() >= Duration::from_secs(3) {
             self.last_live_refresh = Instant::now();
             dirty = true;
         }
-        if (cur == 3 || cur == 2) && !self.apps_loaded {
+        if (cur == 10 || cur == 1) && !self.apps_loaded {
             self.ensure_apps();
             dirty = true;
         }
-        if cur == 5 && !self.candidates_loaded {
+        if cur == 27 && !self.candidates_loaded {
             self.ensure_candidates(false);
             dirty = true;
         }
-        if cur == 6 {
+        if cur == 28 {
             if !self.store_requested {
                 self.start_store_fetch();
                 dirty = true;
@@ -1656,7 +1656,7 @@ impl crate::shell::App for OverlayApp {
             }
         }
         // Cava bars on music tab.
-        let active = cur == 1 && self.core.cava.active();
+        let active = cur == 26 && self.core.cava.active();
         if active {
             let bars = self.core.cava.bars();
             if bars != self.last_cava {
@@ -1672,7 +1672,7 @@ impl crate::shell::App for OverlayApp {
     }
 
     fn busy(&self) -> bool {
-        self.core.overlay_tab() == 1 && self.core.cava.active()
+        self.core.overlay_tab() == 26 && self.core.cava.active()
     }
 
     fn idle_ms(&self) -> u64 {

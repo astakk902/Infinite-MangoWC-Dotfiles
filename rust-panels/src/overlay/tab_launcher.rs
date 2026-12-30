@@ -94,7 +94,7 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
     }
     let pal = app.pal.clone();
     let cfg = app.cfg.clone();
-    let oy = -app.scroll[3];
+    let oy = -app.scroll[10];
     let pad = 16.0f32;
     let inner_w = w - pad * 2.0;
     let mut layout_y = 8.0f32;
@@ -386,5 +386,5 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
         }
     }
 
-    app.max_scroll[3] = (content_bottom + 12.0 - h).max(0.0);
+    app.max_scroll[10] = (content_bottom + 12.0 - h).max(0.0);
 }
