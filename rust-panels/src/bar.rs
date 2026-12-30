@@ -8,6 +8,7 @@ use crate::profile;
 use crate::system::{self, MangoState, SystemState};
 use crate::ui::*;
 use crate::weather::WeatherData;
+use crate::dropdown::{DropdownApp, dropdown_layer_options};
 use crate::config::Config;
 use sctk::seat::keyboard::Keysym;
 use sctk::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer};
@@ -63,7 +64,7 @@ pub fn bar_layer_options(cfg: &Config) -> crate::shell::LayerOptions {
 
 #[derive(Clone, Debug)]
 #[allow(dead_code)]
-enum BarAction {
+pub enum BarAction {
     OpenTab(usize),
     Launcher,
     Launch(String),
@@ -80,18 +81,19 @@ enum BarAction {
     PowerMode,
     LightMode,
     QuickControls,
+    SetPowerMode(String),
     None,
 }
 
 #[derive(Clone)]
-struct Hit {
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    key: usize,
-    left: BarAction,
-    right: BarAction,
+pub struct Hit {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub key: usize,
+    pub left: BarAction,
+    pub right: BarAction,
 }
 
 struct Snap {
@@ -159,6 +161,9 @@ pub struct BarApp {
     next_key: usize,
     last_cava: Vec<f32>,
     cava_was_active: bool,
+
+    dropdown_handle: Option<std::thread::JoinHandle<()>>,
+    dropdown_stop: Option<Arc<AtomicBool>>,
 }
 
 impl BarApp {
@@ -176,6 +181,8 @@ impl BarApp {
             next_key: 1,
             last_cava: Vec::new(),
             cava_was_active: false,
+            dropdown_handle: None,
+            dropdown_stop: None,
         }
     }
 
@@ -186,8 +193,10 @@ impl BarApp {
                 let _ = crate::launcher::toggle();
             }
             BarAction::QuickControls => {
-                // Open the quick_controls tab (index 26)
-                self.core.open_overlay(Some(26), false);
+                self.toggle_dropdown();
+            }
+            BarAction::SetPowerMode(m) => {
+                self.core.set_power_mode(m);
             }
             BarAction::Launch(id) => {
                 let apps = self.core.apps();
@@ -248,6 +257,23 @@ impl BarApp {
                 self.core.set_light_mode(next);
             }
             BarAction::None => {}
+        }
+    }
+
+    fn toggle_dropdown(&mut self) {
+        if let Some(handle) = self.dropdown_handle.take() {
+            // Dropdown is open, close it
+            if let Some(stop) = self.dropdown_stop.take() {
+                stop.store(true, Ordering::Relaxed);
+            }
+            let _ = handle.join();
+        } else {
+            // Dropdown is closed, open it
+            let stop = Arc::new(AtomicBool::new(false));
+            self.dropdown_stop = Some(stop.clone());
+            let core = self.core.clone();
+            let handle = crate::dropdown::spawn(core, stop);
+            self.dropdown_handle = Some(handle);
         }
     }
 
@@ -768,6 +794,8 @@ impl BarApp {
             }
         }
     }
+
+
 }
 
 impl crate::shell::App for BarApp {

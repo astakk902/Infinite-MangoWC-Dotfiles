@@ -5,6 +5,7 @@ pub mod config;
 pub mod core;
 pub mod daemon;
 pub mod dock;
+pub mod dropdown;
 pub mod draw;
 pub mod equalizer;
 pub mod frame;
