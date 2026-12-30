@@ -62,8 +62,44 @@ pub fn load_apps() -> Vec<AppEntry> {
         let dir = base.join("applications");
         scan_dir(&dir, "", &mut seen, &mut apps, 0);
     }
+    for app in builtin_apps() {
+        if seen.insert(app.id.clone()) {
+            apps.push(app);
+        }
+    }
     apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     apps
+}
+
+/// Some Linux apps (Papirus, Adwaita) ship no .desktop file on this system;
+/// keep them available in the catalog so the launcher/dock can show them.
+pub fn builtin_apps() -> Vec<AppEntry> {
+    vec![
+        AppEntry {
+            id: "papirus".into(),
+            name: "Papirus".into(),
+            generic: "Galeria de imagens".into(),
+            comment: "Visualizador de imagens".into(),
+            exec: "papirus".into(),
+            icon: "papirus".into(),
+            terminal: false,
+            categories: vec!["Graphics".into(), "Utility".into()],
+            keywords: vec!["papirus".into(), "image".into(), "gallery".into()],
+            path: PathBuf::new(),
+        },
+        AppEntry {
+            id: "adwaita".into(),
+            name: "Adwaita".into(),
+            generic: "Utilitários GNOME".into(),
+            comment: "Utilitários do GNOME".into(),
+            exec: "adwaita".into(),
+            icon: "adwaita".into(),
+            terminal: false,
+            categories: vec!["Utility".into(), "Settings".into()],
+            keywords: vec!["adwaita".into(), "gnome".into(), "utility".into()],
+            path: PathBuf::new(),
+        },
+    ]
 }
 
 fn scan_dir(dir: &Path, prefix: &str, seen: &mut HashSet<String>, apps: &mut Vec<AppEntry>, depth: u32) {
@@ -337,6 +373,10 @@ pub fn app_glyph(app: &AppEntry) -> char {
         '\u{f03e}'
     } else if hay.contains("setting") || hay.contains("preference") || hay.contains("system") || hay.contains("control") {
         '\u{f013}'
+    } else if hay.contains("papirus") {
+        '\u{f073}'
+    } else if hay.contains("adwaita") {
+        '\u{f0e1}'
     } else if hay.contains("game") || hay.contains("steam") {
         '\u{f11b}'
     } else if hay.contains("mail") || hay.contains("thunderbird") {

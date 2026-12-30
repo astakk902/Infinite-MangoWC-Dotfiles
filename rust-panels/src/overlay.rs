@@ -1565,7 +1565,7 @@ impl OverlayApp {
             if let Some(ppm) = self.panel_pm.as_mut() {
                 let p = panel_pad;
                 ppm.fill(Color::TRANSPARENT);
-                draw_panel_bg(ppm, &pal, p, p, card_w, card_h, 24.0, 0.98);
+                draw_panel_bg(ppm, &pal, p, p, card_w, card_h, 24.0, 0.90);
                 fill_round_rect(
                     ppm,
                     p + side_w,

@@ -444,7 +444,7 @@ impl App for Launcher {
         if needs_bg {
             if let Some(mut bg) = Pixmap::new(pm.width(), pm.height()) {
                 bg.fill(Color::from_rgba8(0, 0, 0, 128));
-                draw_panel_bg(&mut bg, &pal, cx, cy, card_w, card_h, 24.0, 0.98);
+                draw_panel_bg(&mut bg, &pal, cx, cy, card_w, card_h, 24.0, 0.90);
                 self.bg_pm = Some(bg);
                 self.bg_key = Some(key);
             }

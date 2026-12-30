@@ -709,6 +709,55 @@ pub fn groups_for(session: &str) -> Vec<Group> {
                 ],
             },
         ],
+        // Sessão de gerenciamento: última da lista.
+        "gerenciamento" => vec![
+            Group {
+                title: "Gerenciamento",
+                desc: "Bluetooth, rede e energia",
+                rows: vec![
+                    t("net.bt", "Bluetooth", "Ativa ou desativa o rádio Bluetooth", ICON_BLUETOOTH, true),
+                    t("net.wifi", "Wi-Fi", "Ativa ou desativa o adaptador sem fio", ICON_WIFI, true),
+                    t("audio.mute", "Silenciar saída", "Muta ou restaura o áudio principal", ICON_VOLUME, false),
+                    t("pwr.auto_suspend", "Suspensão automática", "Suspende a sessão após inatividade", ICON_MOON, false),
+                    c(
+                        "pwr.profile",
+                        "Perfil de energia",
+                        "Alternável no Centro de Controle",
+                        ICON_BOLT,
+                        &[("balanced", "Equilibrado"), ("performance", "Desempenho"), ("economy", "Economia")],
+                        "balanced",
+                    ),
+                    i("pwr.idle", "Tempo de inatividade", "Antes de bloquear ou suspender", ICON_CLOCK, "Nunca"),
+                ],
+            },
+        ],
+        // Sessão de personalização do painel do shell.
+        "painel" => vec![
+            Group {
+                title: "Painel do shell",
+                desc: "Tamanho, opacidade e posicionamento do painel",
+                rows: vec![
+                    c(
+                        "panel.size",
+                        "Tamanho do painel",
+                        "Ajusta a largura e altura do painel",
+                        ICON_SLIDERS,
+                        &[("comfort", "Conforto"), ("medio", "Médio"), ("larg", "Largo")],
+                        "medio",
+                    ),
+                    t("panel.opacity", "Opacidade do painel", "Reduz a transparência do fundo do painel", ICON_PALETTE, false),
+                    c(
+                        "panel.position",
+                        "Posição do painel",
+                        "Onde o painel abre na tela",
+                        ICON_DESKTOP,
+                        &[("auto", "Automática"), ("top", "Topo"), ("bottom", "Base")],
+                        "auto",
+                    ),
+                    i("panel.bar_pos", "Barra", "Posição da barra (baixo, cima, esquerda, direita)", ICON_DESKTOP, "Canto superior"),
+                ],
+            },
+        ],
         _ => vec![Group {
             title: "Sessão",
             desc: "Sem opções disponíveis",
@@ -778,7 +827,7 @@ pub(crate) fn draw(
             gh += match row.kind {
                 Kind::Choice { .. } => 86.0,
                 Kind::Toggle(_) | Kind::Info(_) => 58.0,
-            };
+            } + 4.0; // mais espaçamento vertical entre linhas
         }
         gh += 8.0;
 
@@ -950,7 +999,7 @@ pub(crate) fn draw(
                     with_alpha_value(pal.fg(), 0.05),
                 );
             }
-            ry += row_h;
+            ry += row_h + 4.0;
         }
         y += gh + 12.0;
         total_h = y;

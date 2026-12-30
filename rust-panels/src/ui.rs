@@ -144,8 +144,7 @@ pub fn draw_panel_bg(
     radius: f32,
     opacity: f32,
 ) {
-    // Single soft elevation layer: cheap enough to keep the panel redraws light.
-    fill_round_rect(pm, x, y + 1.5, w, h, radius, Color::from_rgba8(0, 0, 0, 18));
+    // No fake shadow layer: the panel must not cast a dark backdrop.
     let top = with_alpha(pal.bg_strong(), opacity);
     let bottom = with_alpha(pal.bg(), opacity);
     gradient_round_rect(pm, x, y, w, h, radius, top, bottom);

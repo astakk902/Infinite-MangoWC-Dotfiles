@@ -24,7 +24,7 @@ pub const TABS: &[(&str, &str, &str)] = &[
     ("control", "Centro", "\u{f015}"),
     ("appearance", "Aparência", "\u{f1fc}"),
     ("wallpaper", "Papel de parede", "\u{f03e}"),
-    ("bar", "Painéis", "\u{f1de}"),
+    ("bar", "Bar", "\u{f1de}"),
     ("dock", "Dock", "\u{f108}"),
     ("cursor", "Cursor e ponteiro", "\u{f245}"),
     ("desktop", "Área de trabalho", "\u{f108}"),
