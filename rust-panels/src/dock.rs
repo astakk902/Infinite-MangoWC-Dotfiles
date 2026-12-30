@@ -168,9 +168,21 @@ pub struct DockApp {
     expanded: bool,
     last_activity: Instant,
     was_overlay_open: bool,
+    surface_w: f32,
+    surface_h: f32,
 }
 
 impl DockApp {
+    /// Rect of the collapsed dock handle (bottom center, 46x5).
+    fn collapsed_handle_rect(&self) -> (f32, f32, f32, f32) {
+        let w = self.surface_w.max(1.0);
+        let hw = 46.0f32;
+        let hh = 5.0f32;
+        let hx = (w - hw) / 2.0;
+        let hy = self.surface_h.max(0.0) - hh - 4.0;
+        (hx, hy, hw, hh)
+    }
+
     pub fn new(core: Arc<Core>, stop: Arc<AtomicBool>) -> Self {
         let cfg = core.cfg();
         let pal = core.palette();
@@ -195,6 +207,8 @@ impl DockApp {
             expanded,
             last_activity: Instant::now(),
             was_overlay_open: false,
+            surface_w: 0.0,
+            surface_h: 0.0,
         }
     }
 
@@ -261,6 +275,8 @@ impl crate::shell::App for DockApp {
         }
         let w = pm.width() as f32;
         let h = pm.height() as f32;
+        self.surface_w = w;
+        self.surface_h = h;
         let pal = &self.pal;
         let cfg = &self.cfg;
         let icon = cfg.dock.icon_size as f32;
@@ -352,10 +368,16 @@ impl crate::shell::App for DockApp {
 
     fn pointer_motion_dirty(&mut self, x: f64, _y: f64) -> bool {
         let x = x as f32;
+        let y = _y as f32;
         self.last_activity = Instant::now();
         if matches!(crate::config::DockAutoHide::parse(&self.cfg.dock.auto_hide), crate::config::DockAutoHide::Hover) && !self.expanded {
-            self.expanded = true;
-            return true;
+            // Only the collapsed handle (bottom center) expands the dock.
+            let (hx, hy, hw, hh) = self.collapsed_handle_rect();
+            if x >= hx && x <= hx + hw && y >= hy && y <= hy + hh {
+                self.expanded = true;
+                return true;
+            }
+            return false;
         }
         let mut found = None;
         for (i, hit) in self.hits.iter().enumerate() {
@@ -372,14 +394,18 @@ impl crate::shell::App for DockApp {
         }
     }
 
-    fn pointer_button(&mut self, x: f64, _y: f64, button: u32, pressed: bool) {
+    fn pointer_button(&mut self, x: f64, y: f64, button: u32, pressed: bool) {
         if !pressed {
             return;
         }
         let x = x as f32;
+        let y = y as f32;
         self.last_activity = Instant::now();
         if matches!(crate::config::DockAutoHide::parse(&self.cfg.dock.auto_hide), crate::config::DockAutoHide::Hover) && !self.expanded {
-            self.expanded = true;
+            let (hx, hy, hw, hh) = self.collapsed_handle_rect();
+            if x >= hx && x <= hx + hw && y >= hy && y <= hy + hh {
+                self.expanded = true;
+            }
             return;
         }
         let idx = self
