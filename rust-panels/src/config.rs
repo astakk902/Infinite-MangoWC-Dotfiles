@@ -120,6 +120,8 @@ pub struct Config {
     pub store: StoreCfg,
     /// Generic toggle settings for the 25-session spec (key -> enabled).
     pub settings: std::collections::BTreeMap<String, bool>,
+    /// Generic choice settings for segmented controls (key -> option id).
+    pub choices: std::collections::BTreeMap<String, String>,
 }
 
 impl Default for Config {
@@ -139,6 +141,7 @@ impl Default for Config {
             lock: LockCfg::default(),
             store: StoreCfg::default(),
             settings: std::collections::BTreeMap::new(),
+            choices: std::collections::BTreeMap::new(),
         }
     }
 }

@@ -39,7 +39,7 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
     /* --------------------------- now playing ---------------------------- */
     let now_y = 8.0 + oy;
     let now_h = 256.0f32;
-    draw_card(pm, &pal, card_x, now_y, card_w, now_h, 16.0, false, false);
+    draw_card(pm, &pal, card_x, now_y, card_w, now_h, 20.0, false, false);
 
     let cover_size = 158.0f32;
     let cx = card_x + 16.0;
@@ -211,16 +211,16 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
     let eq_h = 204.0f32;
     app.section(pm, card_x, eq_y, card_w, eq_h, Some("Equalizador"), painter);
     let eq_on = cfg.music.eq_enabled;
-    let tog_x = card_x + card_w - 14.0 - 38.0;
+    let tog_x = card_x + card_w - 14.0 - 44.0;
     let tog_y = eq_y + 13.0;
     let tidx = app.hits.len();
     let thover = app.hover == Some(tidx);
     if thover {
-        fill_round_rect(pm, tog_x - 76.0, tog_y - 3.0, 120.0, 26.0, 13.0, pal.hover());
+        fill_round_rect(pm, tog_x - 82.0, tog_y - 3.0, 126.0, 30.0, 15.0, pal.hover());
     }
-    draw_text_right(painter, pm, tog_x - 8.0, tog_y + 3.0, if eq_on { "Ativo" } else { "Desligado" }, 9.5, if eq_on { pal.primary() } else { pal.dim() });
-    draw_toggle(pm, &pal, tog_x, tog_y, eq_on);
-    app.hit(tog_x - 76.0, tog_y - 3.0, 120.0, 26.0, Act::EqToggle(!eq_on));
+    draw_text_right(painter, pm, tog_x - 8.0, tog_y + 5.0, if eq_on { "Ativo" } else { "Desligado" }, 9.5, if eq_on { pal.primary() } else { pal.dim() });
+    app.toggle_control(pm, tog_x, tog_y, "music.eq", eq_on);
+    app.hit(tog_x - 82.0, tog_y - 3.0, 126.0, 30.0, Act::EqToggle(!eq_on));
 
     let inner_w = card_w - 28.0;
     let left_w = (inner_w * 0.57).floor();

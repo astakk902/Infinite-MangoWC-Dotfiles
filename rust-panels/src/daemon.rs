@@ -100,6 +100,7 @@ struct Supervisor {
     dock: Surface,
     frames: [Surface; 4],
     overlay: Surface,
+    overlay_closed_at: Option<Instant>,
 }
 
 impl Supervisor {
@@ -119,6 +120,7 @@ impl Supervisor {
                 Surface::empty("frame-right"),
             ],
             overlay: Surface::empty("panel"),
+            overlay_closed_at: None,
         }
     }
 
@@ -163,14 +165,28 @@ impl Supervisor {
         // panel was closed so its thread and Wayland surface are released.
         let open = self.core.overlay_open();
         if open {
+            self.overlay_closed_at = None;
             if !self.overlay.alive() && self.overlay.can_respawn() {
                 let core = self.core.clone();
                 self.overlay
                     .spawn_with("panel", move |stop| crate::overlay::spawn(core, stop));
             }
         } else if self.overlay.handle.is_some() {
-            self.overlay.request_stop();
+            // Give the panel a short grace period to play its closing
+            // animation (OPEN_T -> 0) before forcing the thread to stop.
+            let closed_at = *self.overlay_closed_at.get_or_insert_with(Instant::now);
+            let grace = if self.cfg.general.animations {
+                Duration::from_millis(280)
+            } else {
+                Duration::from_millis(30)
+            };
+            if closed_at.elapsed() >= grace {
+                self.overlay.request_stop();
+            }
             let _ = self.overlay.alive();
+            if self.overlay.handle.is_none() {
+                self.overlay_closed_at = None;
+            }
         }
 
         // Bar always exists; it self-terminates when mode/height changes.

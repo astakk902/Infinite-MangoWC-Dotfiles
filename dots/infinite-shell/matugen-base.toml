@@ -1,0 +1,59 @@
+[config]
+[config.wallpaper]
+command = ""
+set = false
+
+# --- FOOT ---
+[templates.foot]
+input_path = "~/.config/matugen/templates/foot.ini"
+output_path = "~/.config/foot/colors.ini"
+post_hook = "pkill -SIGUSR1 foot || true"
+
+# --- ALACRITTY ---
+[templates.alacritty]
+input_path = "~/.config/matugen/templates/alacritty.toml"
+output_path = "~/.config/alacritty/colors.toml"
+
+# --- FIREFOX (via Pywalfox) ---
+[templates.firefox]
+input_path = "~/.config/matugen/templates/pywalfox.json"
+output_path = "~/.cache/wal/colors.json"
+post_hook = "pywalfox update || true"
+
+# --- ZEN BROWSER (via userChrome.css) ---
+[templates.zen]
+input_path = "~/.config/matugen/templates/zen-colors.css"
+output_path = "~/.config/zen/rh5zbcvp.Default Profile/chrome/matugen-colors.css"
+
+# --- QUICKSHELL (Seletor de Wallpapers) ---
+[templates.quickshell_wall]
+input_path = "~/.config/matugen/templates/quickshell-colors.js"
+output_path = "~/.config/quickshell/wallpaper/Colors.js"
+post_hook = "qs -c wallpaper ipc call wallpaper reload || true"
+
+# --- ASCII EYE (olho no wallpaper) ---
+[templates.ascii_eye]
+input_path = "~/.config/matugen/templates/ascii-eye.conf"
+output_path = "~/.config/ascii-eye/colors.conf"
+
+# --- FOOT LIVE RELOAD (Janelas já abertas) ---
+[templates.foot_live]
+input_path = "~/.config/matugen/templates/foot-live.sh"
+output_path = "~/.cache/matugen-foot-live.sh"
+post_hook = "bash ~/.cache/matugen-foot-live.sh"
+
+# --- MANGO (borda da janela focada) ---
+[templates.mango]
+input_path = "~/.config/matugen/templates/mango-colors.conf"
+output_path = "~/.config/mango/colors.conf"
+post_hook = "bash ~/.config/mango/scripts/reload.sh || true"
+
+# --- RUST PANELS (wallpaper picker + control panel) ---
+[templates.rust_panels]
+input_path = "~/.config/matugen/templates/rust-panels.conf"
+output_path = "~/.config/rust-panels/colors.conf"
+
+# --- INFINITE SHELL (barra, paineis, dock e lockscreen) ---
+[templates.infinite_shell]
+input_path = "~/.config/matugen/templates/infinite-shell.conf"
+output_path = "~/.config/infinite-shell/colors.conf"

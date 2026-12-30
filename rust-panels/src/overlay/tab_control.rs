@@ -102,7 +102,7 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
         let x = pad + i as f32 * (stat_w + gap);
         let idx = app.hits.len();
         let hover = app.hover == Some(idx);
-        draw_card(pm, &pal, x, y, stat_w, stat_h, 14.0, false, hover);
+        draw_card(pm, &pal, x, y, stat_w, stat_h, 20.0, false, hover);
         draw_icon_box(painter, pm, x + 25.0, y + 30.0, glyph, 17.0, pal.primary());
         let shown = fit_text(painter, &value, 14.0, stat_w - 58.0);
         painter.text_top(pm, x + 42.0, y + 13.0, &shown, 14.0, pal.fg());
@@ -213,15 +213,15 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
         let ty = ctrl_y + 36.0 + row as f32 * (tile_h + 10.0);
         let idx = app.hits.len();
         let hover = app.hover == Some(idx);
-        draw_card(pm, &pal, tx, ty, tile_w, tile_h, 12.0, false, hover);
+        draw_card(pm, &pal, tx, ty, tile_w, tile_h, 20.0, false, hover);
         let icon_col = if tile.on { pal.primary() } else { pal.dim() };
         draw_icon_box(painter, pm, tx + 26.0, ty + tile_h / 2.0, tile.glyph, 16.0, icon_col);
-        let max_tw = tile_w - 48.0 - if tile.toggle { 46.0 } else { 26.0 };
+        let max_tw = tile_w - 48.0 - if tile.toggle { 54.0 } else { 26.0 };
         let shown = fit_text(painter, &tile.value, 9.5, max_tw.max(20.0));
         painter.text_top(pm, tx + 46.0, ty + 14.0, tile.label, 10.5, pal.fg());
         painter.text_top(pm, tx + 46.0, ty + 32.0, &shown, 9.0, if tile.on { pal.primary() } else { pal.dim() });
         if tile.toggle {
-            draw_toggle(pm, &pal, tx + tile_w - 50.0, ty + tile_h / 2.0 - 10.0, tile.on);
+            app.toggle_control(pm, tx + tile_w - 56.0, ty + tile_h / 2.0 - 12.0, tile.label, tile.on);
         } else {
             draw_icon_box(painter, pm, tx + tile_w - 22.0, ty + tile_h / 2.0, ICON_FORWARD, 11.0, pal.dim());
         }
@@ -273,7 +273,7 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
     let mx = pad + lw + 14.0;
     let idx = app.hits.len();
     let hover = app.hover == Some(idx);
-    draw_card(pm, &pal, mx, row_y, rw, row_h, 14.0, false, hover);
+    draw_card(pm, &pal, mx, row_y, rw, row_h, 20.0, false, hover);
     app.hit(mx, row_y, rw, row_h, Act::Tab(1));
     painter.text_top(pm, mx + 14.0, row_y + 14.0, "Reproduzindo agora", 11.0, pal.dim());
     if track.has_track() {
@@ -342,7 +342,7 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
     let wh = 116.0f32;
     let idx = app.hits.len();
     let hover = app.hover == Some(idx);
-    draw_card(pm, &pal, pad, wy, w - pad * 2.0, wh, 14.0, false, hover);
+    draw_card(pm, &pal, pad, wy, w - pad * 2.0, wh, 20.0, false, hover);
     draw_icon_box(painter, pm, pad + 36.0, wy + 48.0, weather_glyph(weather.code), 34.0, pal.primary());
     painter.text_top(
         pm,

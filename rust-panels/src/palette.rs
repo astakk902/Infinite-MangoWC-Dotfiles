@@ -37,6 +37,17 @@ pub struct ShellPalette {
     raw: Palette,
 }
 
+fn blend(a: tiny_skia::Color, b: tiny_skia::Color, t: f32) -> tiny_skia::Color {
+    let t = t.clamp(0.0, 1.0);
+    tiny_skia::Color::from_rgba(
+        a.red() + (b.red() - a.red()) * t,
+        a.green() + (b.green() - a.green()) * t,
+        a.blue() + (b.blue() - a.blue()) * t,
+        a.alpha() + (b.alpha() - a.alpha()) * t,
+    )
+    .unwrap_or(a)
+}
+
 impl ShellPalette {
     pub fn load() -> Self {
         let p = Palette::load(&colors_path());
@@ -92,6 +103,39 @@ impl ShellPalette {
         self.color("accentSoft", 0x33a0cafd)
     }
 
+    /// Material 3 / DMS-inspired tonal helpers derived from the shell
+    /// palette so they work with any Matugen scheme (dark or light).
+    pub fn secondary_container(&self) -> tiny_skia::Color {
+        let c = self.color("secondaryContainer", 0);
+        if c.alpha() > 0.0 {
+            c
+        } else {
+            blend(self.surface(), self.primary(), 0.20)
+        }
+    }
+
+    pub fn on_secondary_container(&self) -> tiny_skia::Color {
+        blend(self.fg(), self.primary(), 0.20)
+    }
+
+    pub fn container_high(&self) -> tiny_skia::Color {
+        let c = self.color("surfaceContainerHigh", 0);
+        if c.alpha() > 0.0 {
+            c
+        } else {
+            blend(self.surface(), self.bg_strong(), 0.55)
+        }
+    }
+
+    pub fn container_highest(&self) -> tiny_skia::Color {
+        let c = self.color("surfaceContainerHighest", 0);
+        if c.alpha() > 0.0 {
+            c
+        } else {
+            blend(self.surface(), self.fg(), 0.07)
+        }
+    }
+
     /// Cheap fingerprint of the colors used to paint the static panel
     /// chrome; when unchanged the cached chrome pixmap can be reused.
     pub fn fingerprint(&self) -> u64 {
@@ -117,6 +161,9 @@ impl ShellPalette {
             self.hover(),
             self.soft(),
             self.accent_soft(),
+            self.secondary_container(),
+            self.container_high(),
+            self.container_highest(),
         ] {
             mix(c);
         }

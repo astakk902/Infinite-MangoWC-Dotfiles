@@ -43,24 +43,24 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
     app.section(pm, card_x, y, card_w, pal_h, Some("Paleta de cores"), painter);
 
     // Adaptive toggle.
-    let tog_x = card_x + card_w - 14.0 - 38.0;
+    let tog_x = card_x + card_w - 14.0 - 44.0;
     let tog_y = y + 12.0;
     let tidx = app.hits.len();
     let thover = app.hover == Some(tidx);
     if thover {
-        fill_round_rect(pm, tog_x - 170.0, tog_y - 3.0, 212.0, 26.0, 13.0, pal.hover());
+        fill_round_rect(pm, tog_x - 178.0, tog_y - 3.0, 224.0, 30.0, 15.0, pal.hover());
     }
     draw_text_right(
         painter,
         pm,
         tog_x - 8.0,
-        tog_y + 3.0,
+        tog_y + 5.0,
         "Adaptativo ao wallpaper",
         9.5,
         if cfg.palette.adaptive { pal.primary() } else { pal.dim() },
     );
-    draw_toggle(pm, &pal, tog_x, tog_y, cfg.palette.adaptive);
-    app.hit(tog_x - 170.0, tog_y - 3.0, 212.0, 26.0, Act::SetAdaptive(!cfg.palette.adaptive));
+    app.toggle_control(pm, tog_x, tog_y, "appearance.adaptive", cfg.palette.adaptive);
+    app.hit(tog_x - 178.0, tog_y - 3.0, 224.0, 30.0, Act::SetAdaptive(!cfg.palette.adaptive));
 
     // Mode + source.
     let row1 = y + 42.0;
@@ -154,11 +154,11 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
             fill_round_rect(pm, cx - 4.0, cy - 2.0, col_w + 8.0, row_h - 2.0, 8.0, pal.hover());
         }
         let on = cfg.palette.enabled_apps.iter().any(|x| x == id);
-        let shown = fit_text(painter, name, 10.0, col_w - 52.0);
+        let shown = fit_text(painter, name, 10.0, col_w - 58.0);
         painter.text_top(pm, cx, cy + 3.0, &shown, 10.0, pal.fg());
-        let dshown = fit_text(painter, desc, 8.5, col_w - 52.0);
+        let dshown = fit_text(painter, desc, 8.5, col_w - 58.0);
         painter.text_top(pm, cx, cy + 17.0, &dshown, 8.5, pal.dim());
-        draw_toggle(pm, &pal, cx + col_w - 42.0, cy + 5.0, on);
+        app.toggle_control(pm, cx + col_w - 48.0, cy + 4.0, &format!("pal.{}", id), on);
         app.hit(cx - 4.0, cy - 2.0, col_w + 8.0, row_h - 2.0, Act::TogglePaletteApp((*id).to_string()));
     }
     layout_y += apps_h + 12.0;
@@ -326,7 +326,7 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
         .collect();
     let (add_pos, add_h) = flow_layout(&add_widths, inner_w, chip_gap, chip_h);
 
-    let fixed_top = 136.0f32; // header + toggles + sliders
+    let fixed_top = 196.0f32; // header + toggles + auto-hide + sliders
     let pinned_label_y = fixed_top;
     let pinned_y = pinned_label_y + 18.0;
     let add_label_y = pinned_y + pin_h.max(chip_h) + 14.0;
@@ -359,16 +359,17 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
         }
     }
     // Dock auto-hide mode selector (5 options).
-    painter.text_top(pm, inner_x, y_box + 78.0, "Modo de auto-hide", 9.5, pal.dim());
+    painter.text_top(pm, inner_x, y_box + 82.0, "Modo de auto-hide", 9.5, pal.dim());
     let modes = ["off", "hover", "fullscreen", "overlay", "below"];
+    let mw = (inner_w - 4.0 * 6.0) / 5.0;
     for (i, m) in modes.iter().enumerate() {
         let on = cfg.dock.auto_hide.eq_ignore_ascii_case(m);
         app.button(
             painter,
             pm,
-            inner_x + i as f32 * (bw + bgap),
-            y_box + 96.0,
-            bw,
+            inner_x + i as f32 * (mw + 6.0),
+            y_box + 100.0,
+            mw,
             28.0,
             m,
             None,
@@ -381,7 +382,7 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
         painter,
         pm,
         inner_x,
-        y_box + 110.0,
+        y_box + 164.0,
         half_w,
         SliderKind::DockOpacity,
         ((cfg.dock.opacity - 0.3) / 0.7).clamp(0.0, 1.0),
@@ -392,7 +393,7 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
         painter,
         pm,
         inner_x + half_w + 24.0,
-        y_box + 110.0,
+        y_box + 164.0,
         half_w,
         SliderKind::DockSize,
         ((cfg.dock.icon_size as f32 - 28.0) / 36.0).clamp(0.0, 1.0),
@@ -441,9 +442,11 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
             9.0,
         );
     }
+    layout_y += dock_h + 12.0;
+
     /* ------------------------------- ícones ---------------------------- */
     let y_ico = layout_y + oy;
-    let ico_h = 150.0f32;
+    let ico_h = 162.0f32;
     app.section(pm, card_x, y_ico, card_w, ico_h, Some("Ícones"), painter);
     let icon_opts: [(&str, &str); 5] = [
         ("padrão", "Padrão"),

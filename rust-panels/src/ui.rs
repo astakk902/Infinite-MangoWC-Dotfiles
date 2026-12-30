@@ -52,6 +52,9 @@ pub const ICON_DESKTOP: &str = "\u{f108}";
 pub const ICON_IMAGE: &str = "\u{f03e}";
 pub const ICON_SHUFFLE: &str = "\u{f074}";
 pub const ICON_INFO: &str = "\u{f05a}";
+pub const ICON_COGS: &str = "\u{f085}";
+pub const ICON_PEN: &str = "\u{f040}";
+pub const ICON_BELL: &str = "\u{f0f3}";
 
 pub fn with_alpha(mut c: Color, mult: f32) -> Color {
     c.set_alpha((c.alpha() * mult).clamp(0.0, 1.0));
@@ -86,24 +89,49 @@ pub fn draw_card(
     hover: bool,
 ) {
     let base = if active {
-        mix(pal.surface(), pal.primary(), 0.14)
+        mix(pal.container_high(), pal.secondary_container(), 0.42)
     } else if hover {
-        mix(pal.surface(), pal.primary(), 0.07)
+        mix(pal.container_high(), pal.primary(), 0.06)
     } else {
-        pal.surface()
+        pal.container_high()
     };
-    // Soft fake shadow: three stacked dark layers, strongest at the top.
-    for (i, a) in [(6.0f32, 0.10f32), (3.0, 0.12), (1.0, 0.16)] {
-        fill_round_rect(pm, x, y + i * 0.6, w, h, radius, Color::from_rgba8(0, 0, 0, (a * 255.0) as u8));
-    }
-    fill_round_rect(pm, x, y, w, h, radius, with_alpha_value(base, 0.94));
+    fill_round_rect(pm, x, y, w, h, radius, with_alpha_value(base, 0.88));
     if active {
         stroke_round_rect(pm, x + 0.5, y + 0.5, w - 1.0, h - 1.0, radius, 1.4, with_alpha_value(pal.primary(), 0.85));
     } else if hover {
-        stroke_round_rect(pm, x + 0.5, y + 0.5, w - 1.0, h - 1.0, radius, 1.2, with_alpha_value(pal.primary(), 0.55));
+        stroke_round_rect(pm, x + 0.5, y + 0.5, w - 1.0, h - 1.0, radius, 1.2, with_alpha_value(pal.primary(), 0.45));
     } else {
         stroke_round_rect(pm, x + 0.5, y + 0.5, w - 1.0, h - 1.0, radius, 1.0, pal.border());
     }
+}
+
+/// Flat tonal Material 3 / DMS-style card (no heavy shadow).
+pub fn draw_tonal_card(
+    pm: &mut Pixmap,
+    pal: &ShellPalette,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    radius: f32,
+    hover: bool,
+) {
+    let base = if hover {
+        mix(pal.container_high(), pal.primary(), 0.06)
+    } else {
+        pal.container_high()
+    };
+    fill_round_rect(pm, x, y, w, h, radius, with_alpha_value(base, 0.88));
+    stroke_round_rect(
+        pm,
+        x + 0.5,
+        y + 0.5,
+        w - 1.0,
+        h - 1.0,
+        radius,
+        1.0,
+        pal.border(),
+    );
 }
 
 pub fn draw_panel_bg(
@@ -116,10 +144,8 @@ pub fn draw_panel_bg(
     radius: f32,
     opacity: f32,
 ) {
-    // Soft fake shadow for depth without expensive blur.
-    for (i, a) in [(6.0f32, 0.10f32), (3.0, 0.12), (1.0, 0.16)] {
-        fill_round_rect(pm, x, y + i * 0.6, w, h, radius, Color::from_rgba8(0, 0, 0, (a * 255.0) as u8));
-    }
+    // Single soft elevation layer: cheap enough to keep the panel redraws light.
+    fill_round_rect(pm, x, y + 1.5, w, h, radius, Color::from_rgba8(0, 0, 0, 18));
     let top = with_alpha(pal.bg_strong(), opacity);
     let bottom = with_alpha(pal.bg(), opacity);
     gradient_round_rect(pm, x, y, w, h, radius, top, bottom);
@@ -136,16 +162,26 @@ pub fn draw_pill(
     active: bool,
     hover: bool,
 ) {
+    let r = h / 2.0;
     let bg = if active {
-        with_alpha_value(pal.primary(), 0.92)
+        with_alpha_value(pal.primary(), 0.95)
     } else if hover {
-        pal.hover()
+        mix(pal.soft(), pal.primary(), 0.20)
     } else {
-        pal.soft()
+        with_alpha_value(pal.container_highest(), 0.72)
     };
-    fill_round_rect(pm, x, y, w, h, h / 2.0, bg);
+    fill_round_rect(pm, x, y, w, h, r, bg);
     if !active {
-        stroke_round_rect(pm, x + 0.5, y + 0.5, w - 1.0, h - 1.0, h / 2.0, 1.0, pal.border());
+        stroke_round_rect(
+            pm,
+            x + 0.5,
+            y + 0.5,
+            w - 1.0,
+            h - 1.0,
+            r,
+            1.0,
+            if hover { with_alpha_value(pal.primary(), 0.45) } else { pal.border() },
+        );
     }
 }
 
@@ -157,14 +193,39 @@ pub fn pill_text_color(pal: &ShellPalette, active: bool) -> Color {
     }
 }
 
-pub fn draw_toggle(pm: &mut Pixmap, pal: &ShellPalette, x: f32, y: f32, on: bool) {
-    let w = 38.0;
-    let h = 20.0;
-    let bg = if on { with_alpha_value(pal.primary(), 0.95) } else { with_alpha_value(pal.fg(), 0.16) };
+/// Material 3 switch with an interpolated thumb position (`t` in 0..=1).
+pub fn draw_toggle_anim(pm: &mut Pixmap, pal: &ShellPalette, x: f32, y: f32, t: f32) {
+    let t = t.clamp(0.0, 1.0);
+    let w = 44.0;
+    let h = 24.0;
+    let off = with_alpha_value(pal.fg(), 0.18);
+    let on = with_alpha_value(pal.primary(), 0.95);
+    let bg = mix(off, on, t);
     fill_round_rect(pm, x, y, w, h, h / 2.0, bg);
-    let knob_x = if on { x + w - 17.0 } else { x + 3.0 };
-    let knob_color = if on { pal.color("onPrimary", 0xff101418) } else { with_alpha_value(pal.fg(), 0.85) };
-    fill_round_rect(pm, knob_x, y + 3.0, 14.0, 14.0, 7.0, knob_color);
+    if t < 0.98 {
+        stroke_round_rect(
+            pm,
+            x + 0.5,
+            y + 0.5,
+            w - 1.0,
+            h - 1.0,
+            h / 2.0,
+            1.0,
+            with_alpha_value(pal.border_strong(), 0.55 * (1.0 - t)),
+        );
+    }
+    let knob = 18.0;
+    let kx = x + 3.0 + (w - knob - 6.0) * t;
+    let knob_color = mix(
+        with_alpha_value(pal.fg(), 0.90),
+        pal.color("onPrimary", 0xff101418),
+        t,
+    );
+    fill_round_rect(pm, kx, y + 3.0, knob, knob, knob / 2.0, knob_color);
+}
+
+pub fn draw_toggle(pm: &mut Pixmap, pal: &ShellPalette, x: f32, y: f32, on: bool) {
+    draw_toggle_anim(pm, pal, x, y, if on { 1.0 } else { 0.0 });
 }
 
 pub fn draw_slider(
@@ -177,14 +238,14 @@ pub fn draw_slider(
     hover: bool,
 ) {
     let frac = frac.clamp(0.0, 1.0);
-    let track_h = 6.0;
-    fill_round_rect(pm, x, y - track_h / 2.0, w, track_h, track_h / 2.0, with_alpha_value(pal.fg(), 0.14));
-    let fill_w = (w * frac).max(if frac > 0.0 { 6.0 } else { 0.0 });
+    let track_h = 7.0;
+    fill_round_rect(pm, x, y - track_h / 2.0, w, track_h, track_h / 2.0, with_alpha_value(pal.fg(), 0.16));
+    let fill_w = (w * frac).max(if frac > 0.0 { 7.0 } else { 0.0 });
     if fill_w > 0.0 {
         fill_round_rect(pm, x, y - track_h / 2.0, fill_w, track_h, track_h / 2.0, with_alpha_value(pal.primary(), 0.95));
     }
     let knob_x = x + w * frac;
-    let r = if hover { 8.0 } else { 6.5 };
+    let r = if hover { 9.0 } else { 7.5 };
     fill_round_rect(pm, knob_x - r, y - r, r * 2.0, r * 2.0, r, pal.fg());
     stroke_round_rect(pm, knob_x - r, y - r, r * 2.0, r * 2.0, r, 2.0, with_alpha_value(pal.primary(), 0.9));
 }
@@ -347,14 +408,18 @@ pub fn draw_icon_button(
     hover: bool,
 ) -> f32 {
     let bg = if active {
-        with_alpha_value(pal.primary(), 0.92)
+        with_alpha_value(pal.primary(), 0.95)
     } else if hover {
-        pal.hover()
+        mix(pal.soft(), pal.primary(), 0.20)
     } else {
-        pal.soft()
+        with_alpha_value(pal.soft(), 0.85)
     };
     fill_round_rect(pm, x, y, size, size, size / 2.0, bg);
-    if !active {
+    if active {
+        stroke_round_rect(pm, x + 0.5, y + 0.5, size - 1.0, size - 1.0, size / 2.0, 1.0, with_alpha_value(pal.primary(), 0.6));
+    } else if hover {
+        stroke_round_rect(pm, x + 0.5, y + 0.5, size - 1.0, size - 1.0, size / 2.0, 1.0, with_alpha_value(pal.primary(), 0.45));
+    } else {
         stroke_round_rect(pm, x + 0.5, y + 0.5, size - 1.0, size - 1.0, size / 2.0, 1.0, pal.border());
     }
     let fg = pill_text_color(pal, active);

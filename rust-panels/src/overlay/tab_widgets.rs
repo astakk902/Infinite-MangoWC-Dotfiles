@@ -107,7 +107,7 @@ pub(crate) fn draw(app: &mut OverlayApp, painter: &mut Painter, pm: &mut Pixmap,
         let cy = y + 40.0 + row as f32 * (card_h + cgap);
         let idx = app.hits.len();
         let hover = app.hover == Some(idx);
-        draw_card(pm, &pal, x, cy, cw, card_h, 12.0, false, hover);
+        draw_card(pm, &pal, x, cy, cw, card_h, 20.0, false, hover);
         fill_round_rect(pm, x + 10.0, cy + 10.0, 28.0, 28.0, 8.0, with_alpha_value(pal.primary(), 0.16));
         let glyph = def.glyph.to_string();
         draw_icon_box(painter, pm, x + 24.0, cy + 24.0, &glyph, 13.0, pal.primary());

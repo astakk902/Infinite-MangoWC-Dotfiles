@@ -47,7 +47,7 @@ fn modes_section(
         let idx = app.hits.len();
         let hover = app.hover == Some(idx);
         let active = current == *id;
-        draw_card(pm, &pal, mx, my, mw, mh, 14.0, active, hover && !active);
+        draw_card(pm, &pal, mx, my, mw, mh, 20.0, active, hover && !active);
         let glyph = if light {
             match *id {
                 "normal" => ICON_SUN,
